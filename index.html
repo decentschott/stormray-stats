@@ -43,7 +43,7 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .badge{display:inline-block;padding:3px 8px;border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.14em}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-.grid4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px}
+.grid4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}
 .player-card{display:flex;align-items:center;gap:12px;padding:12px;background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:8px}
 .player-number{width:40px;height:40px;border-radius:50%;background:var(--blue);display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:18px;flex-shrink:0}
 .player-info{flex:1}.player-name{font-weight:600;font-size:15px}.player-pos{font-size:12px;color:var(--text2)}
@@ -59,11 +59,11 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .player-chip.selected{background:var(--blue-ghost);color:var(--blue2);border-color:var(--blue)}
 .player-chip .chip-num{font-weight:800;margin-right:4px}
 .live-area{flex:1;display:flex;flex-direction:column;overflow:hidden}
-.court-container{flex:1;display:flex;align-items:center;justify-content:center;padding:8px;min-height:0;position:relative;overflow:hidden}
-.court-container svg{width:100%;height:100%;max-height:460px}
-.stat-bar{padding:8px 12px;background:var(--card);border-top:1px solid var(--border);flex-shrink:0}
-.stat-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 4px;border-radius:6px;background:var(--card2);color:var(--text);font-family:'Archivo',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.14em;border:1px solid var(--border);min-height:52px;position:relative}
-.stat-btn .count{font-family:'Bebas Neue',sans-serif;font-size:22px;font-weight:400;color:var(--blue);line-height:1}
+.court-container{display:flex;align-items:center;justify-content:center;padding:4px 8px;min-height:0;position:relative;overflow:hidden}
+.court-container svg{width:100%;height:100%;max-height:220px}
+.stat-bar{padding:6px 10px;background:var(--card);border-top:1px solid var(--border);flex-shrink:0}
+.stat-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 4px;border-radius:8px;background:var(--card2);color:var(--text);font-family:'Archivo',sans-serif;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.14em;border:1px solid var(--border);min-height:58px;position:relative}
+.stat-btn .count{font-family:'Bebas Neue',sans-serif;font-size:28px;font-weight:400;color:var(--blue);line-height:1}
 .stat-btn:active{background:var(--blue);border-color:var(--blue)}
 .stat-btn.hustle{background:var(--blue-ghost);border-color:var(--blue);color:var(--blue);grid-column:span 2}
 .stat-btn.undo{background:var(--card2);color:var(--orange);grid-column:span 2;flex-direction:row;gap:6px}
@@ -137,8 +137,8 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
   .game-bar{padding:8px 12px}.score-display{font-size:22px;letter-spacing:1px}.score-display .vs-label{font-size:10px;margin:0 6px}
   .quarter-pills button{padding:5px 9px;font-size:11px}
   .player-chips{gap:4px;padding:8px 10px}.player-chip{padding:6px 10px;font-size:11px;border-width:1.5px}.player-chip .chip-num{margin-right:2px}
-  .court-container{padding:4px}.court-container svg{max-height:240px}
-  .stat-bar{padding:6px 8px}.stat-btn{padding:6px 2px;font-size:9px;min-height:44px;border-radius:6px}.stat-btn .count{font-size:15px}.stat-btn.hustle{font-size:11px}.stat-btn.undo{font-size:11px}
+  .court-container{padding:2px}.court-container svg{max-height:160px}
+  .stat-bar{padding:4px 8px}.stat-btn{padding:8px 4px;font-size:11px;min-height:52px;border-radius:6px}.stat-btn .count{font-size:22px}.stat-btn.hustle{font-size:11px}.stat-btn.undo{font-size:11px}
   .shot-popup button{padding:16px 20px;font-size:14px;min-width:70px;border-radius:12px}.shot-popup{gap:12px}
   .player-card{padding:10px;gap:10px}.player-number{width:36px;height:36px;font-size:14px}.player-name{font-size:14px}.player-actions .btn{padding:6px 10px;font-size:11px}
   .modal-overlay{padding:8px;align-items:flex-end}.modal{max-width:100%;border-radius:16px 16px 8px 8px;padding:20px 16px;max-height:85vh}
@@ -152,13 +152,13 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 @media(max-width:375px){
   .logo{font-size:13px}.nav button{padding:7px 8px;font-size:10px}.score-display{font-size:20px}
   .quarter-pills button{padding:4px 7px;font-size:10px}.player-chip{padding:5px 8px;font-size:10px}
-  .court-container svg{max-height:200px}.stat-btn{min-height:40px;font-size:8px}.stat-btn .count{font-size:13px}.grid4{gap:4px}
+  .court-container svg{max-height:140px}.stat-btn{min-height:48px;font-size:10px}.stat-btn .count{font-size:18px}.grid4{gap:4px}
 }
 @media(min-width:1024px){
   .court-container svg{max-height:500px}.stat-bar{max-width:600px;margin:0 auto}.screen{max-width:800px;margin:0 auto;padding:24px}.modal{max-width:500px}
 }
 @media(min-width:700px) and (max-width:1023px){
-  .court-container svg{max-height:440px}.stat-btn{min-height:56px;font-size:12px}.stat-btn .count{font-size:20px}.player-chip{padding:10px 16px;font-size:14px}
+  .court-container svg{max-height:260px}.stat-btn{min-height:62px;font-size:14px}.stat-btn .count{font-size:28px}.player-chip{padding:10px 16px;font-size:14px}
 }
 </style>
 </head>
@@ -552,6 +552,7 @@ function OffenseView({game,gameId,roster,onEnd,games}){
   const [selPid,setSelPid]=useState(toArr(game.activePlayers)[0]||'');
   const [showBox,setShowBox]=useState(false);
   const [showSnap,setShowSnap]=useState(false);
+  const [showChart,setShowChart]=useState(false);
   const [undoStack,setUndoStack]=useState([]);
   const teamStats=calcTeamStats(game);
   const pStats=selPid?calcPlayerStats(game,selPid):{};
@@ -592,8 +593,14 @@ function OffenseView({game,gameId,roster,onEnd,games}){
           h('span',{className:'count'},game.oppFta||0),h('span',null,'OPP FTA')),
         h('button',{className:'stat-btn undo',onClick:undo},'↩ UNDO')),
       h('div',{style:{display:'flex',gap:6,marginTop:6}},
-        h('button',{className:'btn btn-dark btn-sm',style:{flex:1},onClick:()=>setShowBox(true)},'📊 Box Score'),
-        h('button',{className:'btn btn-danger btn-sm',style:{flex:1},onClick:endGame},'🏁 End Game'))),
+        h('button',{className:'btn btn-dark btn-sm',style:{flex:1},onClick:()=>setShowChart(true)},'📍 Shots'),
+        h('button',{className:'btn btn-dark btn-sm',style:{flex:1},onClick:()=>setShowBox(true)},'📊 Box'),
+        h('button',{className:'btn btn-danger btn-sm',style:{flex:1},onClick:endGame},'🏁 End'))),
+    showChart&&h('div',{className:'modal-overlay',onClick:()=>setShowChart(false)},
+      h('div',{className:'modal',style:{maxWidth:500,maxHeight:'85vh',overflow:'auto',padding:16},onClick:e=>e.stopPropagation()},
+        h('h3',{style:{marginBottom:8}},'Live Shot Chart'),
+        h(ShotChartToggle,{shots:objToArr(game.shots),width:460,height:440}),
+        h('button',{className:'btn btn-dark',style:{marginTop:12,width:'100%'},onClick:()=>setShowChart(false)},'Close'))),
     showBox&&h('div',{className:'modal-overlay',onClick:()=>setShowBox(false)},
       h('div',{className:'modal',style:{maxWidth:700,maxHeight:'80vh',overflow:'auto'},onClick:e=>e.stopPropagation()},
         h('h3',null,'Live Box Score'),h(BoxScoreTable,{game,roster}),
@@ -607,6 +614,7 @@ function DefenseView({game,gameId,roster,onEnd,games}){
   const [showHustle,setShowHustle]=useState(false);
   const [showBox,setShowBox]=useState(false);
   const [showSnap,setShowSnap]=useState(false);
+  const [showChart,setShowChart]=useState(false);
   const [undoStack,setUndoStack]=useState([]);
   const teamStats=calcTeamStats(game);
   const pStats=selPid?calcPlayerStats(game,selPid):{};
@@ -650,9 +658,15 @@ function DefenseView({game,gameId,roster,onEnd,games}){
         h('button',{className:'stat-btn undo',onClick:undo},'↩ UNDO')),
       h(OrebButtons,{game,gameId}),
       h('div',{style:{display:'flex',gap:6,marginTop:6}},
-        h('button',{className:'btn btn-dark btn-sm',style:{flex:1},onClick:()=>setShowBox(true)},'📊 Box Score'),
-        h('button',{className:'btn btn-danger btn-sm',style:{flex:1},onClick:endGame},'🏁 End Game'))),
+        h('button',{className:'btn btn-dark btn-sm',style:{flex:1},onClick:()=>setShowChart(true)},'📍 Shots'),
+        h('button',{className:'btn btn-dark btn-sm',style:{flex:1},onClick:()=>setShowBox(true)},'📊 Box'),
+        h('button',{className:'btn btn-danger btn-sm',style:{flex:1},onClick:endGame},'🏁 End'))),
     showHustle&&h(HustleModal,{roster,activePlayers:game.activePlayers,selectedPid:selPid,onClose:()=>setShowHustle(false),onSave:addHustle}),
+    showChart&&h('div',{className:'modal-overlay',onClick:()=>setShowChart(false)},
+      h('div',{className:'modal',style:{maxWidth:500,maxHeight:'85vh',overflow:'auto',padding:16},onClick:e=>e.stopPropagation()},
+        h('h3',{style:{marginBottom:8}},'Live Shot Chart'),
+        h(ShotChartToggle,{shots:objToArr(game.shots),width:460,height:440}),
+        h('button',{className:'btn btn-dark',style:{marginTop:12,width:'100%'},onClick:()=>setShowChart(false)},'Close'))),
     showBox&&h('div',{className:'modal-overlay',onClick:()=>setShowBox(false)},
       h('div',{className:'modal',style:{maxWidth:700,maxHeight:'80vh',overflow:'auto'},onClick:e=>e.stopPropagation()},
         h('h3',null,'Live Box Score'),h(BoxScoreTable,{game,roster}),
@@ -707,6 +721,7 @@ function BothView({game,gameId,roster,onEnd,games}){
   const [showBox,setShowBox]=useState(false);
   const [showSnap,setShowSnap]=useState(false);
   const [showHustle,setShowHustle]=useState(false);
+  const [showChart,setShowChart]=useState(false);
   const [undoStack,setUndoStack]=useState([]);
   const teamStats=calcTeamStats(game);
   const pStats=selPid?calcPlayerStats(game,selPid):{};
@@ -781,9 +796,15 @@ function BothView({game,gameId,roster,onEnd,games}){
         h(OrebButtons,{game,gameId}))),
     // Bottom bar
     h('div',{style:{display:'flex',gap:6,padding:'6px 12px',background:'var(--card)',borderTop:'1px solid var(--border)',flexShrink:0}},
+      h('button',{className:'btn btn-dark btn-sm',style:{flex:1},onClick:()=>setShowChart(true)},'📍 Shots'),
       h('button',{className:'btn btn-dark btn-sm',style:{flex:1},onClick:()=>setShowBox(true)},'📊 Box'),
       h('button',{className:'btn btn-danger btn-sm',style:{flex:1},onClick:endGame},'🏁 End')),
     // Modals
+    showChart&&h('div',{className:'modal-overlay',onClick:()=>setShowChart(false)},
+      h('div',{className:'modal',style:{maxWidth:500,maxHeight:'85vh',overflow:'auto',padding:16},onClick:e=>e.stopPropagation()},
+        h('h3',{style:{marginBottom:8}},'Live Shot Chart'),
+        h(ShotChartToggle,{shots:objToArr(game.shots),width:460,height:440}),
+        h('button',{className:'btn btn-dark',style:{marginTop:12,width:'100%'},onClick:()=>setShowChart(false)},'Close'))),
     showBox&&h('div',{className:'modal-overlay',onClick:()=>setShowBox(false)},
       h('div',{className:'modal',style:{maxWidth:700,maxHeight:'80vh',overflow:'auto'},onClick:e=>e.stopPropagation()},
         h('h3',null,'Live Box Score'),h(BoxScoreTable,{game,roster}),
@@ -1004,14 +1025,22 @@ function RosterScreen({roster,setRoster}){
 }
 
 // === GAME SETUP ===
+const OPPONENTS=["King's","Edmonds-Woodway","Archbishop Murphy","Meadowdale","Mountlake Terrace","Curtis","Inglemoor","Zillah","Selah","Shorecrest","Lynnwood","Mount Si","Lincoln"];
 function GameSetupScreen({roster,onStart}){
-  const [opp,setOpp]=useState('');const [selected,setSelected]=useState(roster.map(p=>p.id));
+  const [oppSelect,setOppSelect]=useState('');
+  const [oppCustom,setOppCustom]=useState('');
+  const opp=oppSelect==='__other__'?oppCustom:oppSelect;
+  const [selected,setSelected]=useState(roster.map(p=>p.id));
   const toggle=id=>setSelected(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);
   return h('div',null,
     h('h2',null,'New Game'),
     h('div',{style:{marginBottom:16}},
       h('label',{style:{fontSize:12,color:'var(--text2)',display:'block',marginBottom:6}},'Opponent'),
-      h('input',{placeholder:'Team name',value:opp,onChange:e=>setOpp(e.target.value),style:{width:'100%'}})),
+      h('select',{value:oppSelect,onChange:e=>setOppSelect(e.target.value),style:{width:'100%',padding:10,borderRadius:6,border:'1px solid var(--border)',background:'var(--card)',color:'var(--text)',fontSize:14}},
+        h('option',{value:''},'— Select opponent —'),
+        OPPONENTS.map(o=>h('option',{key:o,value:o},o)),
+        h('option',{value:'__other__'},'Other (type manually)')),
+      oppSelect==='__other__'&&h('input',{placeholder:'Enter team name',value:oppCustom,onChange:e=>setOppCustom(e.target.value),style:{width:'100%',marginTop:8}})),
     h('div',{style:{marginBottom:16}},
       h('label',{style:{fontSize:12,color:'var(--text2)',display:'block',marginBottom:8}},'Active Players'),
       roster.map(p=>h('div',{key:p.id,onClick:()=>toggle(p.id),
