@@ -61,7 +61,6 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .live-area{flex:1;display:flex;flex-direction:column;overflow:hidden}
 .court-container{flex:1;display:flex;align-items:center;justify-content:center;padding:8px;min-height:0;position:relative;overflow:hidden}
 .court-container svg{width:100%;height:100%;max-height:400px}
-.court-container.chart-view{display:block;flex:none;padding:0}.court-container.chart-view svg{display:block;margin:0 auto;height:auto!important;max-height:440px!important}
 .stat-bar{padding:8px 12px;background:var(--card);border-top:1px solid var(--border);flex-shrink:0}
 .stat-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 4px;border-radius:6px;background:var(--card2);color:var(--text);font-family:'Archivo',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.14em;border:1px solid var(--border);min-height:52px;position:relative}
 .stat-btn .count{font-family:'Bebas Neue',sans-serif;font-size:22px;font-weight:400;color:var(--blue);line-height:1}
@@ -199,13 +198,6 @@ const DEVICE_ID = localStorage.getItem('sw_hoops_did') || localStorage.getItem('
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const toArr=v=>Array.isArray(v)?v:(v?Object.values(v):[]);
 const objToArr=o=>o?Object.values(o):[];
-// Game dates. A game's id starts with the moment it was created, so the real local
-// date comes from there. The stored date string is the fallback for any other id format.
-const localDay=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-const gameTime=g=>{const t=parseInt(String(g&&g.id||'').slice(0,-5),36);
-  return t>1.6e12&&t<4.1e12?t:(new Date(((g&&g.date)||'')+'T12:00:00').getTime()||0)};
-const gameDate=g=>new Date(gameTime(g));
-const gameDay=g=>localDay(gameDate(g));
 const HUSTLE_TAGS=['Dove for loose ball','Took a charge','Deflection','Box out','Hustle back on D','Saved possession','50/50 ball','Screen & recover'];
 
 // === STAT CALCULATIONS ===
@@ -253,64 +245,73 @@ function getMostCompelling(game){
 }
 
 // === 3PT DETECTION ===
-const BASKET_X=250,BASKET_Y=52.5,THREE_R=221.5,CORNER_X=33;
-function is3pt(x,y){if(x<CORNER_X||x>500-CORNER_X)return true;const dx=x-BASKET_X,dy=y-BASKET_Y;return Math.sqrt(dx*dx+dy*dy)>THREE_R}
+const W=500,H=470,BX=250,BY=52.5,TR=197.5,RR=40,SLX=52.5,SRX=447.5;
+const LANE_L=190,LANE_R=310,LANE_H=190,FT_R=60,FT_Y=190;
+const BB_Y=40,BB_W=60,RIM_R=7.5,HC_R=60;
+const HASH_MARKS=[70,80,110,140],HASH_W=10;
+const AT=30*Math.PI/180,AW=60*Math.PI/180;
+const THREE_PT_PATH='M 52.5 0 V 52.5 A 197.5 197.5 0 0 0 250.0 250.0 A 197.5 197.5 0 0 0 447.5 52.5 V 0';
+function is3pt(x,y){if(y<BY)return x<SLX||x>SRX;var dx=x-BX,dy=y-BY;return Math.sqrt(dx*dx+dy*dy)>TR}
 
-// === ZONE CLASSIFICATION ===
-// 14 zones cut along the court's own lines: corner line, 3pt arc, lane lines, free throw line.
-const PAINT_L=170,PAINT_R=330,FT_Y=190,ZONE_SPLIT_Y=85,DEEP_Y=345;
-const ARC_Y=BASKET_Y+Math.sqrt(THREE_R*THREE_R-(BASKET_X-CORNER_X)*(BASKET_X-CORNER_X));
-const LANE_ARC_Y=BASKET_Y+Math.sqrt(THREE_R*THREE_R-(BASKET_X-PAINT_L)*(BASKET_X-PAINT_L));
-const ARC=sweep=>`A ${THREE_R} ${THREE_R} 0 0 ${sweep}`;
-const ZONE_DEFS=[
-  {id:'cornerLeft3',label:'L Corner 3',pos:[16.5,48],small:true,d:`M 0 0 H ${CORNER_X} V ${ARC_Y} H 0 Z`},
-  {id:'baseLeft',label:'L Baseline',pos:[101.5,42],d:`M ${CORNER_X} 0 H ${PAINT_L} V ${ZONE_SPLIT_Y} H ${CORNER_X} Z`},
-  {id:'rimLeft',label:'Rim Left',pos:[208,42],d:`M ${PAINT_L} 0 H 250 V ${ZONE_SPLIT_Y} H ${PAINT_L} Z`},
-  {id:'rimRight',label:'Rim Right',pos:[292,42],d:`M 250 0 H ${PAINT_R} V ${ZONE_SPLIT_Y} H 250 Z`},
-  {id:'baseRight',label:'R Baseline',pos:[398.5,42],d:`M ${PAINT_R} 0 H ${500-CORNER_X} V ${ZONE_SPLIT_Y} H ${PAINT_R} Z`},
-  {id:'cornerRight3',label:'R Corner 3',pos:[483.5,48],small:true,d:`M ${500-CORNER_X} 0 H 500 V ${ARC_Y} H ${500-CORNER_X} Z`},
-  {id:'midLeft',label:'L Wing Mid',pos:[114,148],d:`M ${CORNER_X} ${ZONE_SPLIT_Y} H ${PAINT_L} V ${LANE_ARC_Y} ${ARC(1)} ${CORNER_X} ${ARC_Y} Z`},
-  {id:'laneLeft',label:'Lane Left',pos:[210,137],d:`M ${PAINT_L} ${ZONE_SPLIT_Y} H 250 V ${FT_Y} H ${PAINT_L} Z`},
-  {id:'laneRight',label:'Lane Right',pos:[290,137],d:`M 250 ${ZONE_SPLIT_Y} H ${PAINT_R} V ${FT_Y} H 250 Z`},
-  {id:'midRight',label:'R Wing Mid',pos:[386,148],d:`M ${PAINT_R} ${ZONE_SPLIT_Y} H ${500-CORNER_X} V ${ARC_Y} ${ARC(1)} ${PAINT_R} ${LANE_ARC_Y} Z`},
-  {id:'topKey',label:'Top of Key',pos:[250,226],d:`M ${PAINT_L} ${FT_Y} H ${PAINT_R} V ${LANE_ARC_Y} ${ARC(1)} ${PAINT_L} ${LANE_ARC_Y} Z`},
-  {id:'wingLeft3',label:'L Wing 3',pos:[80,276],d:`M 0 ${ARC_Y} H ${CORNER_X} ${ARC(0)} ${PAINT_L} ${LANE_ARC_Y} V ${DEEP_Y} H 0 Z`},
-  {id:'top3',label:'Top 3',pos:[250,306],d:`M ${PAINT_L} ${LANE_ARC_Y} ${ARC(0)} ${PAINT_R} ${LANE_ARC_Y} V ${DEEP_Y} H ${PAINT_L} Z`},
-  {id:'wingRight3',label:'R Wing 3',pos:[420,276],d:`M ${PAINT_R} ${LANE_ARC_Y} ${ARC(0)} ${500-CORNER_X} ${ARC_Y} H 500 V ${DEEP_Y} H ${PAINT_R} Z`},
-  {id:'deep',label:'Deep',pos:[250,378],d:`M 0 ${DEEP_Y} H 500 V 420 H 0 Z`}
-];
+// === ZONE CLASSIFICATION (angular wedge) ===
+const ZONE_IDS=['restricted','midCornerL','midWingL','midTop','midWingR','midCornerR','corner3L','wing3L','top3','wing3R','corner3R'];
 function getZone(x,y){
-  if(y>=DEEP_Y)return'deep';
-  if(is3pt(x,y)){
-    if(y<=ARC_Y)return x<250?'cornerLeft3':'cornerRight3';
-    if(x<PAINT_L)return'wingLeft3';
-    if(x>PAINT_R)return'wingRight3';
-    return'top3';
-  }
-  if(y<ZONE_SPLIT_Y){
-    if(x<PAINT_L)return'baseLeft';
-    if(x>PAINT_R)return'baseRight';
-    return x<250?'rimLeft':'rimRight';
-  }
-  if(x<PAINT_L)return'midLeft';
-  if(x>PAINT_R)return'midRight';
-  if(y<=FT_Y)return x<250?'laneLeft':'laneRight';
-  return'topKey';
+  var dx=x-BX,dy=y-BY,dist=Math.sqrt(dx*dx+dy*dy);
+  if(dist<=RR)return'restricted';
+  var angle=Math.atan2(dx,dy),absA=Math.abs(angle);
+  var inside=(y<BY)?(x>=SLX&&x<=SRX):(dist<=TR);
+  if(absA<=AT)return inside?'midTop':'top3';
+  if(absA<=AW)return inside?(dx<0?'midWingL':'midWingR'):(dx<0?'wing3L':'wing3R');
+  return inside?(dx<0?'midCornerL':'midCornerR'):(dx<0?'corner3L':'corner3R');
 }
 function calcZoneStats(shots){
-  const z={};ZONE_DEFS.forEach(d=>{z[d.id]={made:0,att:0}});
-  shots.forEach(s=>{const zn=getZone(s.x,s.y);if(z[zn]){z[zn].att++;if(s.made)z[zn].made++}});
-  ZONE_DEFS.forEach(d=>{const zs=z[d.id];zs.pct=zs.att>0?Math.round((zs.made/zs.att)*100):0});
+  var z={};ZONE_IDS.forEach(function(id){z[id]={made:0,att:0}});
+  shots.forEach(function(s){var zn=getZone(s.x,s.y);if(z[zn]){z[zn].att++;if(s.made)z[zn].made++}});
+  ZONE_IDS.forEach(function(id){var zs=z[id];zs.pct=zs.att>0?Math.round((zs.made/zs.att)*100):0});
   return z;
 }
-// Green = hot, yellow = middling, red = cold, faint = no attempts
-function getHeatColor(pct,att){
-  if(!att)return'rgba(255,255,255,0.05)';
-  if(pct>=40)return'#22c55e';if(pct>=30)return'#f5b301';
-  return'#ef4444';
-}
+function fgColor(p){if(p<.3)return'rgba(34,68,170,0.80)';if(p<.38){var t=(p-.3)/.08;return'rgba('+(34+Math.round(t*34))+','+(68+Math.round(t*34))+','+(170-Math.round(t*34))+',0.78)';}if(p<.42)return'rgba(120,120,130,0.65)';if(p<.5){var t=(p-.42)/.08;return'rgba('+(120+Math.round(t*135))+','+(120-Math.round(t*72))+','+(130-Math.round(t*96))+',0.78)';}if(p<.6)return'rgba(255,102,68,0.82)';return'rgba(204,34,0,0.85)';}
+function htColor(p){if(p<=.33){var t=p/.33;return'rgb('+(34+Math.round(t*34))+','+(68+Math.round(t*68))+','+(170+Math.round(t*85))+')';}if(p<=.5){var t=(p-.33)/.17;return'rgb('+(68+Math.round(t*87))+','+(136-Math.round(t*16))+','+(255-Math.round(t*105))+')';}if(p<=.67){var t=(p-.5)/.17;return'rgb('+(155+Math.round(t*100))+','+(120-Math.round(t*52))+','+(150-Math.round(t*116))+')';}var t=Math.min(1,(p-.67)/.33);return'rgb('+(255-Math.round(t*51))+','+(68-Math.round(t*68))+',0)';}
+// Zone SVG paths (corrected sweep flags)
+const ZONE_PATHS={
+  restricted:'M 250.0 92.5 A 40 40 0 1 0 250.0 12.5 A 40 40 0 1 0 250.0 92.5 Z',
+  midTop:'M 230.0 87.1 L 151.2 223.5 A 197.5 197.5 0 0 0 348.8 223.5 L 270.0 87.1 A 40 40 0 0 1 230.0 87.1 Z',
+  midWingR:'M 270.0 87.1 L 348.8 223.5 A 197.5 197.5 0 0 0 421.0 151.3 L 284.6 72.5 A 40 40 0 0 1 270.0 87.1 Z',
+  midWingL:'M 215.4 72.5 L 79.0 151.3 A 197.5 197.5 0 0 0 151.2 223.5 L 230.0 87.1 A 40 40 0 0 1 215.4 72.5 Z',
+  midCornerR:'M 284.6 72.5 L 421.0 151.3 A 197.5 197.5 0 0 0 447.5 52.5 L 447.5 0 L 250.0 0 L 250.0 12.5 A 40 40 0 0 1 284.6 72.5 Z',
+  midCornerL:'M 215.4 72.5 L 79.0 151.3 A 197.5 197.5 0 0 1 52.5 52.5 L 52.5 0 L 250.0 0 L 250.0 12.5 A 40 40 0 0 0 215.4 72.5 Z',
+  top3:'M 151.2 223.5 L 9.0 470.0 L 491.0 470.0 L 348.8 223.5 A 197.5 197.5 0 0 1 151.2 223.5 Z',
+  wing3R:'M 348.8 223.5 L 491.0 470.0 L 500.0 470.0 L 500.0 196.8 L 421.0 151.3 A 197.5 197.5 0 0 1 348.8 223.5 Z',
+  wing3L:'M 151.2 223.5 L 9.0 470.0 L 0 470.0 L 0 196.8 L 79.0 151.3 A 197.5 197.5 0 0 0 151.2 223.5 Z',
+  corner3R:'M 421.0 151.3 L 500.0 196.8 L 500.0 0 L 447.5 0 L 447.5 52.5 A 197.5 197.5 0 0 1 421.0 151.3 Z',
+  corner3L:'M 79.0 151.3 L 0.0 196.8 L 0 0 L 52.5 0 L 52.5 52.5 A 197.5 197.5 0 0 0 79.0 151.3 Z'
+};
+const ZONE_LABEL_POS={restricted:[BX,BY+22],midTop:[BX,195],midWingR:[340,155],midWingL:[160,155],midCornerR:[365,45],midCornerL:[135,45],top3:[BX,390],wing3R:[470,330],wing3L:[30,330],corner3R:[478,90],corner3L:[22,90]};
 
 // === HALF COURT SVG ===
+function drawCourtElements(){
+  var cc='#334466',cw=1.5,els=[];
+  els.push(h('rect',{key:'bg',x:0,y:0,width:W,height:H,fill:'#1a2744',rx:4}));
+  // Lane
+  els.push(h('rect',{key:'lane',x:LANE_L,y:0,width:LANE_R-LANE_L,height:LANE_H,fill:'rgba(0,79,158,0.08)',stroke:cc,strokeWidth:cw}));
+  // Hash marks
+  HASH_MARKS.forEach(function(hy,i){
+    els.push(h('line',{key:'hl'+i,x1:LANE_L-HASH_W,y1:hy,x2:LANE_L,y2:hy,stroke:cc,strokeWidth:cw}));
+    els.push(h('line',{key:'hr'+i,x1:LANE_R,y1:hy,x2:LANE_R+HASH_W,y2:hy,stroke:cc,strokeWidth:cw}));
+  });
+  // FT circle
+  els.push(h('path',{key:'ftb',d:'M '+(BX-FT_R)+' '+FT_Y+' A '+FT_R+' '+FT_R+' 0 0 1 '+(BX+FT_R)+' '+FT_Y,fill:'none',stroke:cc,strokeWidth:cw}));
+  els.push(h('path',{key:'ftt',d:'M '+(BX-FT_R)+' '+FT_Y+' A '+FT_R+' '+FT_R+' 0 0 0 '+(BX+FT_R)+' '+FT_Y,fill:'none',stroke:cc,strokeWidth:cw,strokeDasharray:'8,8'}));
+  // 3pt line
+  els.push(h('path',{key:'3pt',d:THREE_PT_PATH,fill:'none',stroke:cc,strokeWidth:cw}));
+  // Half court arc
+  els.push(h('path',{key:'hc',d:'M '+(BX-HC_R)+' '+H+' A '+HC_R+' '+HC_R+' 0 0 1 '+(BX+HC_R)+' '+H,fill:'none',stroke:cc,strokeWidth:cw}));
+  // Backboard & rim
+  els.push(h('line',{key:'bb',x1:BX-BB_W/2,y1:BB_Y,x2:BX+BB_W/2,y2:BB_Y,stroke:'#ff8800',strokeWidth:2}));
+  els.push(h('line',{key:'bbs',x1:BX,y1:BB_Y,x2:BX,y2:BY-RIM_R,stroke:'#ff8800',strokeWidth:1.5}));
+  els.push(h('circle',{key:'rim',cx:BX,cy:BY,r:RIM_R,fill:'none',stroke:'#ff8800',strokeWidth:2}));
+  return els;
+}
 function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
   const svgRef=useRef(null);
   const [popup,setPopup]=useState(null);
@@ -320,35 +321,18 @@ function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
     const svg=svgRef.current,pt=svg.createSVGPoint();
     pt.x=e.clientX;pt.y=e.clientY;
     const sp=pt.matrixTransform(svg.getScreenCTM().inverse());
-    if(sp.x<5||sp.x>495||sp.y<5||sp.y>415)return;
+    if(sp.x<5||sp.x>495||sp.y<5||sp.y>465)return;
     setPopup({x:sp.x,y:sp.y});
   },[selectedPid,readOnly]);
   const handleResult=made=>{if(!popup)return;
     onTap({x:popup.x,y:popup.y,made,is3:is3pt(popup.x,popup.y),pid:selectedPid,id:uid(),ts:Date.now()});
     setPopup(null)};
-  const arcStartY=Math.sqrt(THREE_R*THREE_R-(BASKET_X-CORNER_X)*(BASKET_X-CORNER_X));
-  const arcY=BASKET_Y+arcStartY;
-  const arcPath=`M ${CORNER_X} 0 L ${CORNER_X} ${arcY} A ${THREE_R} ${THREE_R} 0 0 0 ${500-CORNER_X} ${arcY} L ${500-CORNER_X} 0`;
   return h('div',{style:{position:'relative',width:'100%',height:'100%'}},
-    h('svg',{ref:svgRef,viewBox:'0 0 500 420',style:{width:'100%',height:'100%',touchAction:'none'},onPointerDown:handlePointerDown},
-      h('rect',{x:0,y:0,width:500,height:420,fill:'#111',rx:4}),
-      h('rect',{x:2,y:2,width:496,height:416,fill:'none',stroke:'#333',strokeWidth:2,rx:3}),
-      h('line',{x1:2,y1:418,x2:498,y2:418,stroke:'#333',strokeWidth:2}),
-      h('path',{d:'M 190 418 A 60 60 0 0 1 310 418',fill:'none',stroke:'#333',strokeWidth:1.5}),
-      h('rect',{x:170,y:0,width:160,height:190,fill:'rgba(0,79,158,0.08)',stroke:'#004F9E',strokeWidth:1.5,strokeOpacity:0.4}),
-      h('line',{x1:170,y1:190,x2:330,y2:190,stroke:'#004F9E',strokeWidth:1.5,strokeOpacity:0.4}),
-      h('circle',{cx:250,cy:190,r:60,fill:'none',stroke:'#004F9E',strokeWidth:1.5,strokeOpacity:0.3}),
-      h('path',{d:'M 210 0 A 40 40 0 0 0 290 0',fill:'none',stroke:'#333',strokeWidth:1}),
-      h('path',{d:arcPath,fill:'none',stroke:'#004F9E',strokeWidth:2,strokeOpacity:0.6}),
-      h('line',{x1:220,y1:38,x2:280,y2:38,stroke:'#666',strokeWidth:2}),
-      h('circle',{cx:250,cy:BASKET_Y,r:8,fill:'none',stroke:'var(--orange)',strokeWidth:2}),
-      h('line',{x1:244,y1:58,x2:250,y2:68,stroke:'#555',strokeWidth:0.8}),
-      h('line',{x1:256,y1:58,x2:250,y2:68,stroke:'#555',strokeWidth:0.8}),
-      ...shots.map(s=>h('circle',{key:s.id,cx:s.x,cy:s.y,r:6,fill:s.made?'var(--green)':'var(--red)',stroke:'#fff',strokeWidth:1.5,opacity:0.85,style:{pointerEvents:'none'}})),
-      h('text',{x:60,y:200,fill:'#333',fontSize:10,fontWeight:700},'3'),
-      h('text',{x:430,y:200,fill:'#333',fontSize:10,fontWeight:700},'3')
+    h('svg',{ref:svgRef,viewBox:'0 0 '+W+' '+H,style:{width:'100%',height:'100%',touchAction:'none'},onPointerDown:handlePointerDown},
+      ...drawCourtElements(),
+      ...shots.map(s=>h('circle',{key:s.id,cx:s.x,cy:s.y,r:6,fill:s.made?'var(--green)':'var(--red)',stroke:'#fff',strokeWidth:1.5,opacity:0.85,style:{pointerEvents:'none'}}))
     ),
-    popup&&h('div',{className:'shot-popup',style:{position:'absolute',left:`${(popup.x/500)*100}%`,top:`${(popup.y/420)*100}%`,transform:'translate(-50%,-140%)'}},
+    popup&&h('div',{className:'shot-popup',style:{position:'absolute',left:`${(popup.x/W)*100}%`,top:`${(popup.y/H)*100}%`,transform:'translate(-50%,-140%)'}},
       h('button',{className:'made',onClick:()=>handleResult(true)},'Made ✓'),
       h('button',{className:'missed',onClick:()=>handleResult(false)},'Miss ✗'))
   );
@@ -357,62 +341,82 @@ function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
 // === ZONE-BASED SHOT CHART ===
 function ShotChartZones({shots=[]}){
   const zoneStats=calcZoneStats(shots);
-  const renderZone=(def)=>{
-    const zs=zoneStats[def.id];const col=getHeatColor(zs.pct,zs.att);
-    const [cx,cy]=def.pos;const sm=def.small;
-    return h('g',{key:def.id},
-      h('path',{d:def.d,fill:col,fillOpacity:zs.att?0.6:1,stroke:'#0A0A0A',strokeWidth:2.5,strokeLinejoin:'round'}),
-      zs.att>0?h(React.Fragment,null,
-        h('text',{x:cx,y:cy-1,textAnchor:'middle',fill:'#fff',fontSize:sm?10:15,fontFamily:'Bebas Neue',letterSpacing:sm?0:'0.03em'},`${zs.pct}%`),
-        h('text',{x:cx,y:cy+(sm?10:12),textAnchor:'middle',fill:'#fff',fillOpacity:0.85,fontSize:sm?7.5:10,fontWeight:700,fontFamily:'JetBrains Mono'},`${zs.made}/${zs.att}`)):
-      h('text',{x:cx,y:cy+4,textAnchor:'middle',fill:'#555',fontSize:sm?8:10,fontFamily:'JetBrains Mono'},'0/0'));
-  };
   const totalAtt=shots.length,totalMade=shots.filter(s=>s.made).length;
   return h('div',{style:{position:'relative',width:'100%',height:'100%'}},
-    h('svg',{viewBox:'0 0 500 420',style:{width:'100%',height:'100%'}},
-      h('rect',{x:0,y:0,width:500,height:420,fill:'#111',rx:4}),
-      ZONE_DEFS.map(renderZone),
-      h('circle',{cx:250,cy:BASKET_Y,r:7,fill:'#111',stroke:'var(--orange)',strokeWidth:2}),
-      totalAtt>0&&h('text',{x:250,y:410,textAnchor:'middle',fill:'var(--text2)',fontSize:10,fontFamily:'Archivo'},
-        `Overall: ${totalMade}/${totalAtt} (${Math.round(totalMade/totalAtt*100)}%)`)));
+    h('svg',{viewBox:'0 0 '+W+' '+H,style:{width:'100%',height:'100%'}},
+      h('rect',{x:0,y:0,width:W,height:H,fill:'#1a2744',rx:4}),
+      // Zone fills
+      ['corner3L','corner3R','wing3L','wing3R','top3','midCornerL','midCornerR','midWingL','midWingR','midTop','restricted'].map(function(id){
+        var zs=zoneStats[id],pct=zs&&zs.att>0?zs.made/zs.att:0.5;
+        return h('path',{key:id,d:ZONE_PATHS[id],fill:fgColor(pct),stroke:'none'});
+      }),
+      // Zone divider lines
+      h('line',{x1:BX,y1:BY,x2:348.8,y2:223.5,stroke:'rgba(255,255,255,0.4)',strokeWidth:1.5}),
+      h('line',{x1:BX,y1:BY,x2:151.2,y2:223.5,stroke:'rgba(255,255,255,0.4)',strokeWidth:1.5}),
+      h('line',{x1:BX,y1:BY,x2:500,y2:196.8,stroke:'rgba(255,255,255,0.4)',strokeWidth:1.5}),
+      h('line',{x1:BX,y1:BY,x2:0,y2:196.8,stroke:'rgba(255,255,255,0.4)',strokeWidth:1.5}),
+      // 3pt line overlay
+      h('path',{d:THREE_PT_PATH,fill:'none',stroke:'rgba(255,255,255,0.5)',strokeWidth:2}),
+      // Restricted area circle
+      h('circle',{cx:BX,cy:BY,r:RR,fill:'none',stroke:'rgba(255,255,255,0.4)',strokeWidth:1.5}),
+      // Lane outline
+      h('rect',{x:LANE_L,y:0,width:LANE_R-LANE_L,height:LANE_H,fill:'none',stroke:'rgba(255,255,255,0.15)',strokeWidth:1}),
+      // FT circle bottom
+      h('path',{d:'M '+(BX-FT_R)+' '+FT_Y+' A '+FT_R+' '+FT_R+' 0 0 1 '+(BX+FT_R)+' '+FT_Y,fill:'none',stroke:'rgba(255,255,255,0.15)',strokeWidth:1}),
+      // Backboard & rim
+      h('line',{x1:BX-BB_W/2,y1:BB_Y,x2:BX+BB_W/2,y2:BB_Y,stroke:'#ff8800',strokeWidth:2}),
+      h('circle',{cx:BX,cy:BY,r:RIM_R,fill:'none',stroke:'#ff8800',strokeWidth:2}),
+      // Zone labels
+      ZONE_IDS.map(function(id){
+        var zs=zoneStats[id],pct=zs&&zs.att>0?(zs.made/zs.att*100).toFixed(0):'–';
+        var lp=ZONE_LABEL_POS[id];if(!lp)return null;
+        var fs=id.indexOf('corner')>=0?10:13;
+        return h('g',{key:'lbl'+id},
+          h('text',{x:lp[0],y:lp[1]-2,fill:'#fff',fontSize:fs,fontWeight:'bold',textAnchor:'middle'},pct+(pct!=='–'?'%':'')),
+          zs&&zs.att>0?h('text',{x:lp[0],y:lp[1]+11,fill:'rgba(255,255,255,0.7)',fontSize:fs-2,textAnchor:'middle'},zs.made+'/'+zs.att):null);
+      }),
+      totalAtt>0&&h('text',{x:BX,y:H-5,textAnchor:'middle',fill:'var(--text2)',fontSize:10,fontFamily:'Archivo'},
+        'Overall: '+totalMade+'/'+totalAtt+' ('+Math.round(totalMade/totalAtt*100)+'%)')));
+}
+
+// === HEAT MAP SHOT CHART ===
+function ShotChartHeat({shots=[]}){
+  const totalAtt=shots.length,totalMade=shots.filter(s=>s.made).length;
+  const cw=28,ch=28,cols=Math.ceil(W/cw),rows=Math.ceil(H/ch);
+  const grid=useMemo(()=>{
+    var g=[];for(var r=0;r<rows;r++){g[r]=[];for(var c=0;c<cols;c++)g[r][c]={made:0,total:0};}
+    shots.forEach(function(s){if(s.x<0||s.x>W||s.y<0||s.y>H)return;
+      var c2=Math.min(cols-1,Math.floor(s.x/cw)),r2=Math.min(rows-1,Math.floor(s.y/ch));
+      g[r2][c2].total++;if(s.made)g[r2][c2].made++;});
+    return g;
+  },[shots]);
+  var mx=0;for(var r=0;r<rows;r++)for(var c=0;c<cols;c++)if(grid[r][c].total>mx)mx=grid[r][c].total;
+  var dots=[];
+  for(var r=0;r<rows;r++)for(var c=0;c<cols;c++){
+    var cell=grid[r][c];if(!cell.total)continue;
+    var cx=c*cw+cw/2,cy=r*ch+ch/2,freq=cell.total/(mx||1),pct=cell.made/cell.total;
+    dots.push(h('circle',{key:r+'-'+c,cx:cx.toFixed(1),cy:cy.toFixed(1),r:(3+freq*10).toFixed(1),fill:htColor(pct),opacity:0.85,stroke:'rgba(0,0,0,0.3)',strokeWidth:0.5}));
+  }
+  return h('div',{style:{position:'relative',width:'100%',height:'100%'}},
+    h('svg',{viewBox:'0 0 '+W+' '+H,style:{width:'100%',height:'100%'}},
+      ...drawCourtElements(),
+      ...dots,
+      totalAtt>0&&h('text',{x:BX,y:H-5,textAnchor:'middle',fill:'var(--text2)',fontSize:10,fontFamily:'Archivo'},
+        'Overall: '+totalMade+'/'+totalAtt+' ('+Math.round(totalMade/totalAtt*100)+'%)')));
 }
 
 // === SHOT CHART TOGGLE WRAPPER ===
-const sameOpp=(a,b)=>(a||'').trim().toLowerCase()===(b||'').trim().toLowerCase();
-const fmtGame=g=>`vs ${g.opponent} · ${gameDate(g).toLocaleDateString('en-US',{month:'short',day:'numeric'})}`;
-// Pass games + gameId to get the This Game / Last Game / Last Matchup / Season switch
-function ShotChartToggle({shots=[],readOnly=true,roster=[],games=null,gameId=null}){
+function ShotChartToggle({shots=[],readOnly=true,roster=[]}){
   const [mode,setMode]=useState('dots');
-  const [scope,setScope]=useState('game');
   const [selPids,setSelPids]=useState(null); // null = ALL
   const [filterOpen,setFilterOpen]=useState(false);
 
-  // Which games feed each scope
-  const scopes=useMemo(()=>{
-    const cur=games&&gameId?games[gameId]:null;
-    if(!cur)return null;
-    const earlier=Object.values(games).filter(g=>g.id!==gameId&&g.status==='completed'&&gameTime(g)<gameTime(cur))
-      .sort((x,y)=>gameTime(y)-gameTime(x));
-    const last=earlier[0]||null;
-    const matchup=earlier.find(g=>sameOpp(g.opponent,cur.opponent))||null;
-    const season=Object.values(games).filter(g=>g.status==='completed'||g.id===gameId);
-    const pull=gs=>{const out=[];gs.forEach(g=>objToArr(g.shots).forEach(sh=>out.push(sh)));return out};
-    return {
-      game:{label:'This Game',shots:pull([cur]),note:fmtGame(cur)},
-      last:{label:'Last Game',shots:last?pull([last]):[],note:last?fmtGame(last):'No earlier game',off:!last},
-      matchup:{label:'Last Matchup',shots:matchup?pull([matchup]):[],note:matchup?fmtGame(matchup):`No earlier game vs ${cur.opponent}`,off:!matchup},
-      season:{label:'Season',shots:pull(season),note:`${season.length} game${season.length===1?'':'s'}`}
-    };
-  },[games,gameId]);
-  const active=scopes?(scopes[scope]&&!scopes[scope].off?scope:'game'):null;
-  const scoped=scopes?scopes[active].shots:shots;
-
-  // Players with shots in this view, plus anyone already selected
-  const shooters=useMemo(()=>{
-    const set=new Set(selPids||[]);scoped.forEach(sh=>{if(sh.pid)set.add(sh.pid)});
-    return [...set].map(pid=>roster.find(r=>r.id===pid)).filter(Boolean)
-      .sort((x,y)=>Number(x.number)-Number(y.number));
-  },[scoped,roster,selPids]);
+  // Collect players who have shots
+  const shooterPids=useMemo(()=>{
+    const set=new Set();shots.forEach(s=>{if(s.pid)set.add(s.pid)});return [...set];
+  },[shots]);
+  const shooters=useMemo(()=>shooterPids.map(pid=>roster.find(r=>r.id===pid)).filter(Boolean)
+    .sort((a,b)=>Number(a.number)-Number(b.number)),[shooterPids,roster]);
 
   const togglePid=(pid)=>{
     if(!selPids){setSelPids([pid]);return}
@@ -421,11 +425,8 @@ function ShotChartToggle({shots=[],readOnly=true,roster=[],games=null,gameId=nul
   };
   const selectAll=()=>setSelPids(null);
 
-  const filtered=selPids?scoped.filter(sh=>selPids.includes(sh.pid)):scoped;
+  const filtered=selPids?shots.filter(s=>selPids.includes(s.pid)):shots;
   const hasRoster=roster.length>0&&shooters.length>0;
-  const made=filtered.filter(sh=>sh.made).length;
-  const threes=filtered.filter(sh=>sh.is3!==undefined?sh.is3:is3pt(sh.x,sh.y));
-  const pct=(m,n)=>n?Math.round(m/n*100)+'%':'—';
 
   // Label for filter button
   const filterLabel=!selPids?'All Players':selPids.length===1?
@@ -433,24 +434,11 @@ function ShotChartToggle({shots=[],readOnly=true,roster=[],games=null,gameId=nul
     `${selPids.length} Players`;
 
   return h('div',null,
-    // Scope row: this game / last game / last matchup / season
-    scopes&&h('div',{style:{marginBottom:8}},
-      h('div',{style:{display:'flex',border:'1px solid var(--border)',borderRadius:6,overflow:'hidden'}},
-        ['game','last','matchup','season'].map((k,i)=>{const sc=scopes[k];const on=active===k;
-          return h('button',{key:k,disabled:sc.off,style:{flex:1,padding:'7px 2px',fontSize:10,fontFamily:'Archivo',fontWeight:700,
-            letterSpacing:'0.06em',textTransform:'uppercase',border:'none',borderLeft:i?'1px solid var(--border)':'none',
-            cursor:sc.off?'default':'pointer',whiteSpace:'nowrap',
-            background:on?'var(--blue)':'var(--card2)',color:on?'#fff':sc.off?'var(--faint)':'var(--text2)'},
-            onClick:()=>!sc.off&&setScope(k)},sc.label)})),
-      h('div',{style:{fontSize:11,color:'var(--text2)',marginTop:4,textAlign:'center',fontFamily:'JetBrains Mono',letterSpacing:'0.04em'}},
-        scopes[active].note,
-        (scopes.last.off||scopes.matchup.off)&&h('span',{style:{color:'var(--dim)'}},
-          scopes.last.off?' · no earlier game yet':` · first game vs ${games[gameId].opponent}`))),
     // Controls row: player filter + dots/zones toggle
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6,flexWrap:'wrap'}},
       hasRoster?h('button',{style:{padding:'4px 10px',fontSize:11,fontFamily:'Archivo',fontWeight:700,letterSpacing:'0.08em',
         border:'1px solid var(--border)',borderRadius:6,cursor:'pointer',
-        background:filterOpen||selPids?'var(--blue)':'var(--card2)',color:filterOpen||selPids?'#fff':'var(--text2)',
+        background:filterOpen?'var(--blue)':'var(--card2)',color:filterOpen?'#fff':'var(--text2)',
         display:'flex',alignItems:'center',gap:4},
         onClick:()=>setFilterOpen(!filterOpen)},
         '👤 ',filterLabel,' ▾'):h('div'),
@@ -460,9 +448,13 @@ function ShotChartToggle({shots=[],readOnly=true,roster=[],games=null,gameId=nul
           background:mode==='dots'?'var(--blue)':'var(--card2)',color:mode==='dots'?'#fff':'var(--text2)'},
           onClick:()=>setMode('dots')},'DOTS'),
         h('button',{style:{padding:'4px 12px',fontSize:11,fontFamily:'Archivo',fontWeight:700,letterSpacing:'0.1em',
-          border:'1px solid var(--border)',borderLeft:'none',borderRadius:'0 6px 6px 0',cursor:'pointer',
+          border:'1px solid var(--border)',borderLeft:'none',cursor:'pointer',
           background:mode==='zones'?'var(--blue)':'var(--card2)',color:mode==='zones'?'#fff':'var(--text2)'},
-          onClick:()=>setMode('zones')},'ZONES'))),
+          onClick:()=>setMode('zones')},'ZONES'),
+        h('button',{style:{padding:'4px 12px',fontSize:11,fontFamily:'Archivo',fontWeight:700,letterSpacing:'0.1em',
+          border:'1px solid var(--border)',borderLeft:'none',borderRadius:'0 6px 6px 0',cursor:'pointer',
+          background:mode==='heat'?'var(--blue)':'var(--card2)',color:mode==='heat'?'#fff':'var(--text2)'},
+          onClick:()=>setMode('heat')},'HEAT'))),
     // Player filter chips
     hasRoster&&filterOpen&&h('div',{style:{display:'flex',flexWrap:'wrap',gap:4,marginBottom:8,padding:8,
       background:'var(--card)',border:'1px solid var(--border)',borderRadius:8}},
@@ -477,14 +469,12 @@ function ShotChartToggle({shots=[],readOnly=true,roster=[],games=null,gameId=nul
         background:selPids&&selPids.includes(p.id)?'var(--blue)':'transparent',
         color:selPids&&selPids.includes(p.id)?'#fff':'var(--text2)'},
         onClick:()=>togglePid(p.id)},`#${p.number} ${p.name}`))),
-    h('div',{className:'court-container chart-view'},
-      mode==='dots'?h(HalfCourt,{shots:filtered,readOnly:true}):h(ShotChartZones,{shots:filtered})),
-    h('div',{style:{display:'flex',justifyContent:'center',flexWrap:'wrap',gap:14,padding:'6px 0',fontSize:12,color:'var(--text2)'}},
-      filtered.length===0?h('span',null,'No shots in this view'):h(React.Fragment,null,
-        h('span',{style:{color:'var(--green)'}},'● Made: ',made),
-        h('span',{style:{color:'var(--red)'}},'● Miss: ',filtered.length-made),
-        h('span',null,'FG: ',pct(made,filtered.length)),
-        h('span',null,'3P: ',pct(threes.filter(sh=>sh.made).length,threes.length)))));
+    h('div',{className:'court-container',style:{maxHeight:360}},
+      mode==='dots'?h(HalfCourt,{shots:filtered,readOnly:true}):mode==='zones'?h(ShotChartZones,{shots:filtered}):h(ShotChartHeat,{shots:filtered})),
+    h('div',{style:{display:'flex',justifyContent:'center',gap:16,padding:'6px 0',fontSize:12,color:'var(--text2)'}},
+      mode==='dots'&&h(React.Fragment,null,
+        h('span',{style:{color:'var(--green)'}},'● Made: ',filtered.filter(s=>s.made).length),
+        h('span',{style:{color:'var(--red)'}},'● Miss: ',filtered.filter(s=>!s.made).length))));
 }
 
 // === HUSTLE MODAL ===
@@ -687,7 +677,13 @@ function CoachView({game,gameId,roster,onEnd,games}){
         h('button',{key:t.k,className:tab===t.k?'active':'',onClick:()=>setTab(t.k)},t.l))),
     h('div',{style:{flex:1,overflow:'auto',padding:'0 12px 12px'}},
       tab==='box'&&h('div',{style:{overflowX:'auto'}},h(BoxScoreTable,{game,roster})),
-      tab==='shots'&&h(ShotChartToggle,{shots:allShots,roster,games,gameId}),
+      tab==='shots'&&h('div',null,
+        h('div',{className:'court-container',style:{maxHeight:400}},
+          h(HalfCourt,{shots:allShots,readOnly:true})),
+        h('div',{style:{display:'flex',justifyContent:'center',gap:16,padding:8,fontSize:13}},
+          h('span',null,'⬤',{style:{color:'var(--green)',marginRight:4}},' Made: ',allShots.filter(s=>s.made).length),
+          h('span',null,'⬤',{style:{color:'var(--red)',marginRight:4}},' Miss: ',allShots.filter(s=>!s.made).length),
+          h('span',null,'FG: ',teamStats.fgp,'%'),h('span',null,'3P: ',teamStats.tpp,'%'))),
       tab==='hustle'&&h('div',null,
         hustles.length===0?h('div',{className:'empty'},'No hustle plays yet'):
         hustles.sort((a,b)=>(b.ts||0)-(a.ts||0)).map(hp=>{
@@ -697,8 +693,8 @@ function CoachView({game,gameId,roster,onEnd,games}){
             h('span',{style:{margin:'0 8px',color:'var(--text2)'}},'-'),
             h('span',{className:'hustle-tag'},hp.tag),
             hp.note&&h('span',{style:{fontSize:13,color:'var(--text2)',marginLeft:4}},hp.note),
-            h('span',{style:{fontSize:11,color:'var(--text2)',marginLeft:8}},hp.quarter<=4?`Q${hp.quarter}`:'OT'))})),
-      h('div',{style:{marginTop:12}},h(GameGoals,{game,gameId,editable:true}))),
+            h('span',{style:{fontSize:11,color:'var(--text2)',marginLeft:8}},hp.quarter<=4?`Q${hp.quarter}`:'OT'))}))),
+    h('div',{style:{padding:'0 12px 8px'}},h(GameGoals,{game,gameId,editable:true})),
     h('div',{style:{padding:'8px 12px',background:'var(--card)',borderTop:'1px solid var(--border)',flexShrink:0}},
       h('button',{className:'btn btn-danger btn-sm',style:{width:'100%'},onClick:endGame},'🏁 End Game')),
     showSnap&&h(SnapshotModal,{game,gameId,games,roster,onClose:()=>setShowSnap(false)}));
@@ -864,7 +860,7 @@ function OrebButtons({game,gameId}){
 function SnapshotModal({game,gameId,games,roster,onClose}){
   const team=calcTeamStats(game);
   const completed=Object.values(games||{}).filter(g=>g.status==='completed'&&g.id!==gameId);
-  const lastGame=completed.sort((a,b)=>gameTime(b)-gameTime(a))[0];
+  const lastGame=completed.sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
   const lastTeam=lastGame?calcTeamStats(lastGame):null;
   // Season averages
   const seasonAvg=completed.length?{pts:0,fgp:0,tpp:0,reb:0,ast:0,stl:0,blk:0,to:0,fta:0}:null;
@@ -922,7 +918,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
   const hustles=objToArr(game.hustlePlays);
   const exportImage=async()=>{const el=reportRef.current;if(!el)return;
     try{const canvas=await html2canvas(el,{backgroundColor:'#0A0A0A',scale:2});
-      const link=document.createElement('a');link.download=`shorewood_vs_${game.opponent}_${gameDay(game)}.png`;link.href=canvas.toDataURL();link.click()}catch(e){alert('Export failed: '+e.message)}};
+      const link=document.createElement('a');link.download=`shorewood_vs_${game.opponent}_${game.date}.png`;link.href=canvas.toDataURL();link.click()}catch(e){alert('Export failed: '+e.message)}};
   const exportXLS=()=>{const wb=XLSX.utils.book_new();const pids=toArr(game.activePlayers);
     const boxData=[['Player','#','PTS','FGM','FGA','FG%','3PM','3PA','3P%','FTM','FTA','REB','AST','STL','BLK','TO','PF']];
     pids.forEach(pid=>{const p=roster.find(r=>r.id===pid);const s=calcPlayerStats(game,pid);
@@ -936,7 +932,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
     const hustleData=[['Player','#','Type','Note','Quarter']];
     hustles.forEach(hp=>{const p=roster.find(r=>r.id===hp.pid);hustleData.push([p?.name||'?',p?.number||'',hp.tag,hp.note||'',hp.quarter<=4?`Q${hp.quarter}`:'OT'])});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(hustleData),'Hustle Plays');
-    XLSX.writeFile(wb,`Shorewood_vs_${game.opponent}_${gameDay(game)}.xlsx`)};
+    XLSX.writeFile(wb,`Shorewood_vs_${game.opponent}_${game.date}.xlsx`)};
   const leaderItems=[{label:'Points',data:leaders.pts},{label:'Rebounds',data:leaders.reb},{label:'Assists',data:leaders.ast},
     {label:'Steals',data:leaders.stl},{label:'Blocks',data:leaders.blk}].filter(l=>l.data&&l.data.value>0);
 
@@ -949,7 +945,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
       h('div',{style:{textAlign:'center',marginBottom:24}},
         h('div',{style:{fontFamily:'Archivo',fontSize:12,color:'var(--blue)',fontWeight:700,letterSpacing:'0.22em',textTransform:'uppercase',marginBottom:4}},'Shorewood Hoops'),
         h('div',{style:{fontSize:22,fontWeight:800,marginBottom:4}},`vs ${game.opponent}`),
-        h('div',{style:{fontSize:14,color:'var(--text2)',marginBottom:8}},gameDate(game).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})),
+        h('div',{style:{fontSize:14,color:'var(--text2)',marginBottom:8}},new Date(game.date).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})),
         h('div',{style:{fontSize:36,fontWeight:800}},
           h('span',{style:{color:team.pts>(game.oppScore||0)?'var(--green)':'var(--red)'}},team.pts),
           h('span',{style:{color:'var(--text2)',margin:'0 12px',fontSize:20}},'—'),
@@ -1030,7 +1026,7 @@ function GameSetupScreen({roster,onStart}){
     h('button',{className:'btn btn-blue btn-lg',disabled:!opp.trim()||selected.length===0,
       onClick:()=>{const gameId=uid();const playerStats={};
         selected.forEach(pid=>{playerStats[pid]={reb:0,ast:0,stl:0,blk:0,to:0,foul:0,ftm:0,ftx:0}});
-        const game={id:gameId,opponent:opp.trim(),date:localDay(new Date()),
+        const game={id:gameId,opponent:opp.trim(),date:new Date().toISOString().slice(0,10),
           status:'active',activePlayers:selected,quarter:1,oppScore:0,playerStats,shots:{},hustlePlays:{},roles:{}};
         db.ref('games/'+gameId).set(game);onStart(gameId)}},'Start Game'));
 }
@@ -1157,7 +1153,7 @@ function LeaderboardScreen({roster,games}){
 
 // === GAME HISTORY ===
 function GameHistoryScreen({roster,games,onViewReport,onSnapshot}){
-  const gamesList=Object.values(games).sort((a,b)=>gameTime(b)-gameTime(a));
+  const gamesList=Object.values(games).sort((a,b)=>new Date(b.date)-new Date(a.date));
   const deleteGame=id=>{if(confirm('Delete this game permanently?'))db.ref(`games/${id}`).remove()};
   if(!gamesList.length)return h('div',{className:'empty'},'No games yet');
   return h('div',null,h('h2',null,'Game History'),
@@ -1165,7 +1161,7 @@ function GameHistoryScreen({roster,games,onViewReport,onSnapshot}){
       return h('div',{key:g.id,className:'game-list-item',style:{position:'relative'}},
         h('div',{style:{flex:1,cursor:'pointer'},onClick:()=>g.status==='completed'&&onViewReport(g.id)},
           h('div',{className:'game-opponent'},`vs ${g.opponent}`),
-          h('div',{className:'game-date'},gameDate(g).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})),
+          h('div',{className:'game-date'},new Date(g.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})),
           h('span',{className:'badge',style:{background:g.status==='active'?'rgba(245,158,11,.2)':'var(--blue-ghost)',
             color:g.status==='active'?'var(--orange)':'var(--blue)',marginTop:4}},g.status==='active'?'LIVE':'FINAL')),
         h('div',{style:{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:6}},
@@ -1198,14 +1194,14 @@ function ReportsScreen({roster,games,onSnapshot}){
 }
 
 function GameReportsList({games,roster,onView,onSnapshot}){
-  const gamesList=Object.values(games).sort((a,b)=>gameTime(b)-gameTime(a));
+  const gamesList=Object.values(games).sort((a,b)=>new Date(b.date)-new Date(a.date));
   if(!gamesList.length)return h('div',{className:'empty'},'No games yet');
   return h('div',null,gamesList.map(g=>{
     const team=calcTeamStats(g);const won=team.pts>(g.oppScore||0);
     return h('div',{key:g.id,className:'game-list-item'},
       h('div',{style:{flex:1,cursor:'pointer'},onClick:()=>g.status==='completed'&&onView(g.id)},
         h('div',{className:'game-opponent'},`vs ${g.opponent}`),
-        h('div',{className:'game-date'},gameDate(g).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})),
+        h('div',{className:'game-date'},new Date(g.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})),
         h('span',{className:'badge',style:{background:g.status==='active'?'rgba(245,158,11,.2)':'var(--blue-ghost)',
           color:g.status==='active'?'var(--orange)':'var(--blue)',marginTop:4}},g.status==='active'?'LIVE':'FINAL')),
       h('div',{style:{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:4}},
@@ -1222,14 +1218,14 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
   const pids=toArr(game.activePlayers);
   const exportImage=async()=>{const el=reportRef.current;if(!el)return;
     try{const canvas=await html2canvas(el,{backgroundColor:'#0A0A0A',scale:2});
-      const link=document.createElement('a');link.download=`shorewood_vs_${game.opponent}_${gameDay(game)}.png`;link.href=canvas.toDataURL();link.click()}catch(e){alert('Export failed: '+e.message)}};
+      const link=document.createElement('a');link.download=`shorewood_vs_${game.opponent}_${game.date}.png`;link.href=canvas.toDataURL();link.click()}catch(e){alert('Export failed: '+e.message)}};
   const exportXLS=()=>{const wb=XLSX.utils.book_new();
     const boxData=[['Player','#','PTS','FGM','FGA','FG%','3PM','3PA','3P%','FTM','FTA','REB','AST','STL','BLK','TO','PF']];
     pids.forEach(pid=>{const p=roster.find(r=>r.id===pid);const s=calcPlayerStats(game,pid);
       boxData.push([p?.name||'?',p?.number||'',s.pts,s.fgm,s.fga,s.fgp+'%',s.tpm,s.tpa,s.tpp+'%',s.ftm,s.fta,s.reb,s.ast,s.stl,s.blk,s.to,s.foul])});
     boxData.push(['TEAM','',team.pts,team.fgm,team.fga,team.fgp+'%',team.tpm,team.tpa,team.tpp+'%',team.ftm,team.fta,team.reb,team.ast,team.stl,team.blk,team.to,team.foul]);
     const ws1=XLSX.utils.aoa_to_sheet(boxData);ws1['!cols']=[{wch:18},{wch:4},...Array(15).fill({wch:6})];XLSX.utils.book_append_sheet(wb,ws1,'Box Score');
-    XLSX.writeFile(wb,`Shorewood_vs_${game.opponent}_${gameDay(game)}.xlsx`)};
+    XLSX.writeFile(wb,`Shorewood_vs_${game.opponent}_${game.date}.xlsx`)};
   const leaderItems=[{label:'Points',data:leaders.pts},{label:'Rebounds',data:leaders.reb},{label:'Assists',data:leaders.ast},
     {label:'Steals',data:leaders.stl},{label:'Blocks',data:leaders.blk}].filter(l=>l.data&&l.data.value>0);
 
@@ -1243,7 +1239,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
       h('div',{style:{textAlign:'center',marginBottom:20}},
         h('div',{style:{fontFamily:'Archivo',fontSize:11,color:'var(--blue)',fontWeight:700,letterSpacing:'0.22em',textTransform:'uppercase',marginBottom:4}},'Shorewood Hoops'),
         h('div',{style:{fontSize:20,fontWeight:800,marginBottom:4}},`vs ${game.opponent}`),
-        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:6}},gameDate(game).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})),
+        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:6}},new Date(game.date).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})),
         h('div',{style:{fontSize:36,fontWeight:800}},
           h('span',{style:{color:team.pts>(game.oppScore||0)?'var(--green)':'var(--red)'}},team.pts),
           h('span',{style:{color:'var(--text2)',margin:'0 12px',fontSize:20}},'—'),
@@ -1253,7 +1249,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
       // Shot Chart
       allShots.length>0&&h('div',{className:'report-section'},
         h('h3',null,'🎯 Shot Chart'),
-        h(ShotChartToggle,{shots:allShots,roster,games,gameId})),
+        h(ShotChartToggle,{shots:allShots,roster})),
       // Box Score
       h('div',{className:'report-section'},
         h('h3',null,'📋 Box Score'),
