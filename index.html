@@ -245,7 +245,7 @@ function getMostCompelling(game){
 }
 
 // === 3PT DETECTION ===
-const W=500,H=470,BX=250,BY=52.5,TR=197.5,RR=40,SLX=52.5,SRX=447.5;
+const W=500,H=470,TPAD=40,VB='0 -'+40+' '+500+' '+(470+40),BX=250,BY=52.5,TR=197.5,RR=40,SLX=52.5,SRX=447.5;
 const LANE_L=190,LANE_R=310,LANE_H=190,FT_R=60,FT_Y=190;
 const BB_Y=40,BB_W=60,RIM_R=7.5,HC_R=60;
 const HASH_MARKS=[70,80,110,140],HASH_W=10;
@@ -291,7 +291,7 @@ const ZONE_LABEL_POS={restricted:[BX,BY+22],midTop:[BX,195],midWingR:[340,155],m
 // === HALF COURT SVG ===
 function drawCourtElements(){
   var cc='#334466',cw=1.5,els=[];
-  els.push(h('rect',{key:'bg',x:0,y:0,width:W,height:H,fill:'#1a2744',rx:4}));
+  els.push(h('rect',{key:'bg',x:0,y:-TPAD,width:W,height:H+TPAD,fill:'#1a2744',rx:4}));
   // Lane
   els.push(h('rect',{key:'lane',x:LANE_L,y:0,width:LANE_R-LANE_L,height:LANE_H,fill:'rgba(0,79,158,0.08)',stroke:cc,strokeWidth:cw}));
   // Hash marks
@@ -328,7 +328,7 @@ function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
     onTap({x:popup.x,y:popup.y,made,is3:is3pt(popup.x,popup.y),pid:selectedPid,id:uid(),ts:Date.now()});
     setPopup(null)};
   return h('div',{style:{position:'relative',width:'100%',height:'100%'}},
-    h('svg',{ref:svgRef,viewBox:'0 0 '+W+' '+H,style:{width:'100%',height:'100%',touchAction:'none'},onPointerDown:handlePointerDown},
+    h('svg',{ref:svgRef,viewBox:VB,style:{width:'100%',height:'100%',touchAction:'none'},onPointerDown:handlePointerDown},
       ...drawCourtElements(),
       ...shots.map(s=>h('circle',{key:s.id,cx:s.x,cy:s.y,r:6,fill:s.made?'var(--green)':'var(--red)',stroke:'#fff',strokeWidth:1.5,opacity:0.85,style:{pointerEvents:'none'}}))
     ),
@@ -343,8 +343,8 @@ function ShotChartZones({shots=[]}){
   const zoneStats=calcZoneStats(shots);
   const totalAtt=shots.length,totalMade=shots.filter(s=>s.made).length;
   return h('div',{style:{position:'relative',width:'100%',height:'100%'}},
-    h('svg',{viewBox:'0 0 '+W+' '+H,style:{width:'100%',height:'100%'}},
-      h('rect',{x:0,y:0,width:W,height:H,fill:'#1a2744',rx:4}),
+    h('svg',{viewBox:VB,style:{width:'100%',height:'100%'}},
+      h('rect',{x:0,y:-TPAD,width:W,height:H+TPAD,fill:'#1a2744',rx:4}),
       // Zone fills
       ['corner3L','corner3R','wing3L','wing3R','top3','midCornerL','midCornerR','midWingL','midWingR','midTop','restricted'].map(function(id){
         var zs=zoneStats[id],pct=zs&&zs.att>0?zs.made/zs.att:0.5;
@@ -398,7 +398,7 @@ function ShotChartHeat({shots=[]}){
     dots.push(h('circle',{key:r+'-'+c,cx:cx.toFixed(1),cy:cy.toFixed(1),r:(3+freq*10).toFixed(1),fill:htColor(pct),opacity:0.85,stroke:'rgba(0,0,0,0.3)',strokeWidth:0.5}));
   }
   return h('div',{style:{position:'relative',width:'100%',height:'100%'}},
-    h('svg',{viewBox:'0 0 '+W+' '+H,style:{width:'100%',height:'100%'}},
+    h('svg',{viewBox:VB,style:{width:'100%',height:'100%'}},
       ...drawCourtElements(),
       ...dots,
       totalAtt>0&&h('text',{x:BX,y:H-5,textAnchor:'middle',fill:'var(--text2)',fontSize:10,fontFamily:'Archivo'},
