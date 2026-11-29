@@ -60,10 +60,10 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .player-chip .chip-num{font-weight:800;margin-right:4px}
 .live-area{flex:1;display:flex;flex-direction:column;overflow:hidden}
 .court-container{display:flex;align-items:center;justify-content:center;padding:4px 8px;min-height:0;position:relative;overflow:hidden}
-.court-container svg{width:100%;height:100%;max-height:220px}
+.court-container svg{width:100%;height:100%;max-height:360px}
 .stat-bar{padding:6px 10px;background:var(--card);border-top:1px solid var(--border);flex-shrink:0}
-.stat-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 4px;border-radius:8px;background:var(--card2);color:var(--text);font-family:'Archivo',sans-serif;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.14em;border:1px solid var(--border);min-height:58px;position:relative}
-.stat-btn .count{font-family:'Bebas Neue',sans-serif;font-size:28px;font-weight:400;color:var(--blue);line-height:1}
+.stat-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;background:var(--card2);color:var(--text);font-family:'Archivo',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.14em;border:1px solid var(--border);min-height:50px;position:relative}
+.stat-btn .count{font-family:'Bebas Neue',sans-serif;font-size:24px;font-weight:400;color:var(--blue);line-height:1}
 .stat-btn:active{background:var(--blue);border-color:var(--blue)}
 .stat-btn.hustle{background:var(--blue-ghost);border-color:var(--blue);color:var(--blue);grid-column:span 2}
 .stat-btn.undo{background:var(--card2);color:var(--orange);grid-column:span 2;flex-direction:row;gap:6px}
@@ -137,8 +137,8 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
   .game-bar{padding:8px 12px}.score-display{font-size:22px;letter-spacing:1px}.score-display .vs-label{font-size:10px;margin:0 6px}
   .quarter-pills button{padding:5px 9px;font-size:11px}
   .player-chips{gap:4px;padding:8px 10px}.player-chip{padding:6px 10px;font-size:11px;border-width:1.5px}.player-chip .chip-num{margin-right:2px}
-  .court-container{padding:2px}.court-container svg{max-height:160px}
-  .stat-bar{padding:4px 8px}.stat-btn{padding:8px 4px;font-size:11px;min-height:52px;border-radius:6px}.stat-btn .count{font-size:22px}.stat-btn.hustle{font-size:11px}.stat-btn.undo{font-size:11px}
+  .court-container{padding:2px}.court-container svg{max-height:240px}
+  .stat-bar{padding:4px 8px}.stat-btn{padding:6px 2px;font-size:10px;min-height:44px;border-radius:6px}.stat-btn .count{font-size:18px}.stat-btn.hustle{font-size:10px}.stat-btn.undo{font-size:10px}
   .shot-popup button{padding:16px 20px;font-size:14px;min-width:70px;border-radius:12px}.shot-popup{gap:12px}
   .player-card{padding:10px;gap:10px}.player-number{width:36px;height:36px;font-size:14px}.player-name{font-size:14px}.player-actions .btn{padding:6px 10px;font-size:11px}
   .modal-overlay{padding:8px;align-items:flex-end}.modal{max-width:100%;border-radius:16px 16px 8px 8px;padding:20px 16px;max-height:85vh}
@@ -152,13 +152,13 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 @media(max-width:375px){
   .logo{font-size:13px}.nav button{padding:7px 8px;font-size:10px}.score-display{font-size:20px}
   .quarter-pills button{padding:4px 7px;font-size:10px}.player-chip{padding:5px 8px;font-size:10px}
-  .court-container svg{max-height:140px}.stat-btn{min-height:48px;font-size:10px}.stat-btn .count{font-size:18px}.grid4{gap:4px}
+  .court-container svg{max-height:200px}.stat-btn{min-height:40px;font-size:9px}.stat-btn .count{font-size:15px}.grid4{gap:4px}
 }
 @media(min-width:1024px){
   .court-container svg{max-height:500px}.stat-bar{max-width:600px;margin:0 auto}.screen{max-width:800px;margin:0 auto;padding:24px}.modal{max-width:500px}
 }
 @media(min-width:700px) and (max-width:1023px){
-  .court-container svg{max-height:260px}.stat-btn{min-height:62px;font-size:14px}.stat-btn .count{font-size:28px}.player-chip{padding:10px 16px;font-size:14px}
+  .court-container svg{max-height:360px}.stat-btn{min-height:52px;font-size:12px}.stat-btn .count{font-size:22px}.player-chip{padding:10px 16px;font-size:14px}
 }
 </style>
 </head>
@@ -332,9 +332,15 @@ function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
       ...drawCourtElements(),
       ...shots.map(s=>h('circle',{key:s.id,cx:s.x,cy:s.y,r:6,fill:s.made?'var(--green)':'var(--red)',stroke:'#fff',strokeWidth:1.5,opacity:0.85,style:{pointerEvents:'none'}}))
     ),
-    popup&&h('div',{className:'shot-popup',style:{position:'absolute',left:`${(popup.x/W)*100}%`,top:`${(popup.y/H)*100}%`,transform:'translate(-50%,-140%)'}},
-      h('button',{className:'made',onClick:()=>handleResult(true)},'Made ✓'),
-      h('button',{className:'missed',onClick:()=>handleResult(false)},'Miss ✗'))
+    popup&&(()=>{
+      const pctX=Math.max(18,Math.min(82,(popup.x/W)*100));
+      const pctY=((popup.y+TPAD)/(H+TPAD))*100;
+      const flipDown=popup.y<100;
+      return h('div',{className:'shot-popup',style:{position:'absolute',left:pctX+'%',top:pctY+'%',
+        transform:flipDown?'translate(-50%,20%)':'translate(-50%,-120%)'}},
+        h('button',{className:'made',onClick:()=>handleResult(true)},'Made ✓'),
+        h('button',{className:'missed',onClick:()=>handleResult(false)},'Miss ✗'))})()
+
   );
 }
 
@@ -676,39 +682,55 @@ function DefenseView({game,gameId,roster,onEnd,games}){
 
 // === COACH VIEW ===
 function CoachView({game,gameId,roster,onEnd,games}){
-  const [tab,setTab]=useState('box');
   const [showSnap,setShowSnap]=useState(false);
   const teamStats=calcTeamStats(game);
   const allShots=objToArr(game.shots);
   const hustles=objToArr(game.hustlePlays);
+  const leaders=getStatLeaders(game,roster);
   const endGame=()=>{if(confirm('End this game?')){db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)}};
-  const setQ=q=>db.ref(`games/${gameId}/quarter`).set(q);
 
   return h('div',{className:'app',style:{height:'100%',display:'flex',flexDirection:'column'}},
     h(GameBar,{game,gameId,teamPts:teamStats.pts,role:'coach',onSnapshot:()=>setShowSnap(true)}),
-    h('div',{className:'tab-bar',style:{margin:'8px 12px'}},
-      [{k:'box',l:'Box Score'},{k:'shots',l:'Shot Chart'},{k:'hustle',l:'Hustle'}].map(t=>
-        h('button',{key:t.k,className:tab===t.k?'active':'',onClick:()=>setTab(t.k)},t.l))),
     h('div',{style:{flex:1,overflow:'auto',padding:'0 12px 12px'}},
-      tab==='box'&&h('div',{style:{overflowX:'auto'}},h(BoxScoreTable,{game,roster})),
-      tab==='shots'&&h('div',null,
-        h('div',{className:'court-container'},
-          h(HalfCourt,{shots:allShots,readOnly:true})),
-        h('div',{style:{display:'flex',justifyContent:'center',gap:16,padding:8,fontSize:13}},
-          h('span',null,'⬤',{style:{color:'var(--green)',marginRight:4}},' Made: ',allShots.filter(s=>s.made).length),
-          h('span',null,'⬤',{style:{color:'var(--red)',marginRight:4}},' Miss: ',allShots.filter(s=>!s.made).length),
-          h('span',null,'FG: ',teamStats.fgp,'%'),h('span',null,'3P: ',teamStats.tpp,'%'))),
-      tab==='hustle'&&h('div',null,
-        hustles.length===0?h('div',{className:'empty'},'No hustle plays yet'):
-        hustles.sort((a,b)=>(b.ts||0)-(a.ts||0)).map(hp=>{
+      // --- Team Stats Summary ---
+      h('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:6,padding:'10px 0',textAlign:'center'}},
+        [{l:'FG%',v:teamStats.fgp},{l:'3P%',v:teamStats.tpp},{l:'FT%',v:teamStats.ftp},{l:'TO',v:teamStats.to}].map(s=>
+          h('div',{key:s.l,style:{background:'var(--card)',border:'1px solid var(--border)',borderRadius:8,padding:'8px 4px'}},
+            h('div',{style:{fontFamily:'Bebas Neue',fontSize:22,color:'var(--blue)'}},s.v),
+            h('div',{style:{fontSize:10,fontWeight:700,color:'var(--text2)',textTransform:'uppercase',letterSpacing:'0.1em'}},s.l)))),
+      // --- Leaders ---
+      h('div',{style:{display:'flex',gap:8,padding:'4px 0 10px',flexWrap:'wrap',justifyContent:'center'}},
+        [{k:'pts',l:'PTS'},{k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'}].map(s=>{
+          const ld=leaders[s.k];if(!ld||ld.value===0)return null;
+          return h('span',{key:s.k,style:{fontSize:11,color:'var(--text2)'}},
+            h('span',{style:{fontWeight:800,color:'var(--text)'}},`#${ld.number} `),
+            `${ld.value} ${s.l}`)})),
+      // --- Box Score ---
+      h('div',{className:'coach-section'},
+        h('h3',null,'Box Score'),
+        h('div',{style:{overflowX:'auto'}},h(BoxScoreTable,{game,roster}))),
+      // --- Shot Chart ---
+      h('div',{className:'coach-section'},
+        h('h3',null,'Shot Chart'),
+        h(ShotChartToggle,{shots:allShots,readOnly:true,roster}),
+        h('div',{style:{display:'flex',justifyContent:'center',gap:16,padding:'4px 0 8px',fontSize:12}},
+          h('span',{style:{color:'var(--green)',fontWeight:700}},'● Made: ',allShots.filter(s=>s.made).length),
+          h('span',{style:{color:'var(--red)',fontWeight:700}},'● Miss: ',allShots.filter(s=>!s.made).length),
+          h('span',{style:{fontWeight:700}},'FG: ',teamStats.fgp,'%'),
+          h('span',{style:{fontWeight:700}},'3P: ',teamStats.tpp,'%'))),
+      // --- Hustle Plays ---
+      hustles.length>0&&h('div',{className:'coach-section'},
+        h('h3',null,'Hustle Plays (',hustles.length,')'),
+        hustles.sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,10).map(hp=>{
           const p=roster.find(r=>r.id===hp.pid);
           return h('div',{key:hp.id,className:'hustle-row'},
             h('span',{style:{fontWeight:600}},p?`#${p.number} ${p.name}`:'?'),
             h('span',{style:{margin:'0 8px',color:'var(--text2)'}},'-'),
             h('span',{className:'hustle-tag'},hp.tag),
             hp.note&&h('span',{style:{fontSize:13,color:'var(--text2)',marginLeft:4}},hp.note),
-            h('span',{style:{fontSize:11,color:'var(--text2)',marginLeft:8}},hp.quarter<=4?`Q${hp.quarter}`:'OT'))}))),
-    h('div',{style:{padding:'0 12px 8px'}},h(GameGoals,{game,gameId,editable:true})),
+            h('span',{style:{fontSize:11,color:'var(--text2)',marginLeft:8}},hp.quarter<=4?`Q${hp.quarter}`:'OT'))})),
+      // --- Goals ---
+      h(GameGoals,{game,gameId,editable:true})),
     h('div',{style:{padding:'8px 12px',background:'var(--card)',borderTop:'1px solid var(--border)',flexShrink:0}},
       h('button',{className:'btn btn-danger btn-sm',style:{width:'100%'},onClick:endGame},'🏁 End Game')),
     showSnap&&h(SnapshotModal,{game,gameId,games,roster,onClose:()=>setShowSnap(false)}));
