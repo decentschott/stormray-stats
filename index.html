@@ -60,10 +60,10 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .player-chip .chip-num{font-weight:800;margin-right:4px}
 .live-area{flex:1;display:flex;flex-direction:column;overflow:hidden}
 .court-container{display:flex;align-items:center;justify-content:center;padding:4px 8px;min-height:0;position:relative;overflow:hidden}
-.court-container svg{width:100%;height:100%;max-height:360px}
+.court-container svg{width:100%;height:100%;max-height:400px}
 .stat-bar{padding:6px 10px;background:var(--card);border-top:1px solid var(--border);flex-shrink:0}
-.stat-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;background:var(--card2);color:var(--text);font-family:'Archivo',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.14em;border:1px solid var(--border);min-height:50px;position:relative}
-.stat-btn .count{font-family:'Bebas Neue',sans-serif;font-size:24px;font-weight:400;color:var(--blue);line-height:1}
+.stat-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 4px;border-radius:8px;background:var(--card2);color:var(--text);font-family:'Archivo',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.14em;border:1px solid var(--border);min-height:44px;position:relative}
+.stat-btn .count{font-family:'Bebas Neue',sans-serif;font-size:20px;font-weight:400;color:var(--blue);line-height:1}
 .stat-btn:active{background:var(--blue);border-color:var(--blue)}
 .stat-btn.hustle{background:var(--blue-ghost);border-color:var(--blue);color:var(--blue);grid-column:span 2}
 .stat-btn.undo{background:var(--card2);color:var(--orange);grid-column:span 2;flex-direction:row;gap:6px}
@@ -155,10 +155,10 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
   .court-container svg{max-height:200px}.stat-btn{min-height:40px;font-size:9px}.stat-btn .count{font-size:15px}.grid4{gap:4px}
 }
 @media(min-width:1024px){
-  .court-container svg{max-height:500px}.stat-bar{max-width:600px;margin:0 auto}.screen{max-width:800px;margin:0 auto;padding:24px}.modal{max-width:500px}
+  .court-container svg{max-height:550px}.stat-bar{max-width:600px;margin:0 auto}.screen{max-width:800px;margin:0 auto;padding:24px}.modal{max-width:500px}
 }
 @media(min-width:700px) and (max-width:1023px){
-  .court-container svg{max-height:360px}.stat-btn{min-height:52px;font-size:12px}.stat-btn .count{font-size:22px}.player-chip{padding:10px 16px;font-size:14px}
+  .court-container svg{max-height:460px}.stat-btn{min-height:42px;font-size:11px;padding:4px 3px}.stat-btn .count{font-size:18px}.player-chip{padding:8px 14px;font-size:13px}.stat-bar{padding:4px 8px}.grid4{gap:4px}
 }
 </style>
 </head>
@@ -246,6 +246,7 @@ function getMostCompelling(game){
 
 // === 3PT DETECTION ===
 const W=500,H=470,TPAD=40,VB='0 -'+40+' '+500+' '+(470+40),BX=250,BY=52.5,TR=197.5,RR=40,SLX=52.5,SRX=447.5;
+const CROP_H=290,VB_CROP='0 -'+TPAD+' '+W+' '+(CROP_H+TPAD);
 const LANE_L=190,LANE_R=310,LANE_H=190,FT_R=60,FT_Y=190;
 const BB_Y=40,BB_W=60,RIM_R=7.5,HC_R=60;
 const HASH_MARKS=[70,80,110,140],HASH_W=10;
@@ -315,26 +316,29 @@ function drawCourtElements(){
 function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
   const svgRef=useRef(null);
   const [popup,setPopup]=useState(null);
+  const cropped=!readOnly;
+  const vb=cropped?VB_CROP:VB;
+  const viewH=cropped?CROP_H:H;
   const handlePointerDown=useCallback(e=>{
     if(readOnly)return;
     if(!selectedPid){alert('Select a player first');return}
     const svg=svgRef.current,pt=svg.createSVGPoint();
     pt.x=e.clientX;pt.y=e.clientY;
     const sp=pt.matrixTransform(svg.getScreenCTM().inverse());
-    if(sp.x<5||sp.x>495||sp.y<5||sp.y>465)return;
+    if(sp.x<5||sp.x>495||sp.y<5||sp.y>(cropped?CROP_H-5:465))return;
     setPopup({x:sp.x,y:sp.y});
-  },[selectedPid,readOnly]);
+  },[selectedPid,readOnly,cropped]);
   const handleResult=made=>{if(!popup)return;
     onTap({x:popup.x,y:popup.y,made,is3:is3pt(popup.x,popup.y),pid:selectedPid,id:uid(),ts:Date.now()});
     setPopup(null)};
   return h('div',{style:{position:'relative',width:'100%',height:'100%'}},
-    h('svg',{ref:svgRef,viewBox:VB,style:{width:'100%',height:'100%',touchAction:'none'},onPointerDown:handlePointerDown},
+    h('svg',{ref:svgRef,viewBox:vb,style:{width:'100%',height:'100%',touchAction:'none'},onPointerDown:handlePointerDown},
       ...drawCourtElements(),
       ...shots.map(s=>h('circle',{key:s.id,cx:s.x,cy:s.y,r:6,fill:s.made?'var(--green)':'var(--red)',stroke:'#fff',strokeWidth:1.5,opacity:0.85,style:{pointerEvents:'none'}}))
     ),
     popup&&(()=>{
       const pctX=Math.max(18,Math.min(82,(popup.x/W)*100));
-      const pctY=((popup.y+TPAD)/(H+TPAD))*100;
+      const pctY=((popup.y+TPAD)/(viewH+TPAD))*100;
       const flipDown=popup.y<100;
       return h('div',{className:'shot-popup',style:{position:'absolute',left:pctX+'%',top:pctY+'%',
         transform:flipDown?'translate(-50%,20%)':'translate(-50%,-120%)'}},
