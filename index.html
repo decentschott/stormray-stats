@@ -954,10 +954,203 @@ function SnapshotModal({game,gameId,games,roster,onClose}){
       statRow('FT Att',team.fta,lastTeam?.fta,seasonAvg?.fta,'higher')));
 }
 
+// === SETTINGS SCREEN ===
+function SettingsScreen(){
+  const [key,setKey]=useState(localStorage.getItem('sw_hoops_api_key')||'');
+  const [show,setShow]=useState(false);
+  const [saved,setSaved]=useState(!!localStorage.getItem('sw_hoops_api_key'));
+  const save=()=>{if(key.trim()){localStorage.setItem('sw_hoops_api_key',key.trim());setSaved(true)}};
+  const clear=()=>{localStorage.removeItem('sw_hoops_api_key');setKey('');setSaved(false)};
+  return h('div',null,
+    h('h2',null,'Settings'),
+    h('div',{className:'card',style:{padding:20,marginBottom:16}},
+      h('div',{style:{fontWeight:700,marginBottom:8}},'Anthropic API Key'),
+      h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:12}},'Required for scorebook photo reconciliation. Your key stays on this device only.'),
+      h('div',{style:{display:'flex',gap:8,marginBottom:8}},
+        h('input',{type:show?'text':'password',value:key,onChange:e=>{setKey(e.target.value);setSaved(false)},
+          placeholder:'sk-ant-api03-...',style:{flex:1,padding:'8px 12px',borderRadius:8,border:'1px solid var(--border)',background:'var(--surface)',color:'var(--text)',fontSize:14}}),
+        h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShow(!show)},show?'Hide':'Show')),
+      h('div',{style:{display:'flex',gap:8,alignItems:'center'}},
+        h('button',{className:'btn btn-blue btn-sm',onClick:save},saved?'✓ Saved':'Save Key'),
+        key&&h('button',{className:'btn btn-dark btn-sm',style:{background:'var(--red)',color:'#fff'},onClick:clear},'Clear'))));
+}
+
+// === SCOREBOOK RECONCILIATION ===
+function ScoreBookReconcile({gameId,game,roster,onClose}){
+  const [step,setStep]=useState('capture');
+  const [image,setImage]=useState(null);
+  const [ocrData,setOcrData]=useState(null);
+  const [resolved,setResolved]=useState({});
+  const [error,setError]=useState(null);
+  const fileRef=useRef(null);
+
+  const pids=toArr(game.activePlayers);
+  const appStats=useMemo(()=>{
+    const m={};pids.forEach(pid=>{m[pid]=calcPlayerStats(game,pid)});return m;
+  },[game]);
+
+  const handleCapture=async(e)=>{
+    const file=e.target.files?.[0];if(!file)return;
+    setError(null);
+    const reader=new FileReader();
+    reader.onload=async(ev)=>{
+      const b64=ev.target.result.split(',')[1];
+      const mediaType=file.type||'image/jpeg';
+      setImage(ev.target.result);
+      setStep('loading');
+      try{
+        const apiKey=localStorage.getItem('sw_hoops_api_key');
+        if(!apiKey){setError('No API key set. Go to Settings (⚙️) first.');setStep('capture');return}
+        const rosterInfo=pids.map(pid=>{const p=roster.find(r=>r.id===pid);return p?'#'+p.number+' '+p.name:'?'}).join(', ');
+        const resp=await fetch('https://api.anthropic.com/v1/messages',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+          body:JSON.stringify({
+            model:'claude-sonnet-4-20250514',
+            max_tokens:2000,
+            messages:[{role:'user',content:[
+              {type:'image',source:{type:'base64',media_type:mediaType,data:b64}},
+              {type:'text',text:'This is a photo of an NFHS high school basketball scorebook page. Extract the individual player stats for the HOME team (Shorewood). The active players are: '+rosterInfo+'.\n\nFor each player, extract: jersey number, field goals made (FGM), field goals attempted (FGA), free throws made (FTM), free throws attempted (FTA), personal fouls (PF), and total points (PTS). Also extract rebounds (REB), assists (AST), steals (STL), blocks (BLK), turnovers (TO) if visible.\n\nReturn ONLY valid JSON in this exact format, no other text:\n{"players":[{"number":"5","pts":12,"fgm":4,"fga":8,"ftm":4,"fta":5,"foul":2,"reb":3,"ast":2,"stl":1,"blk":0,"to":2}]}\n\nMatch jersey numbers to the roster. If a stat is not visible or unclear, use null for that field. Do your best with handwriting.'}
+            ]}]
+          })
+        });
+        if(!resp.ok){const err=await resp.text();throw new Error('API error '+resp.status+': '+err)}
+        const data=await resp.json();
+        const text=data.content?.[0]?.text||'';
+        const jsonMatch=text.match(/\{[\s\S]*\}/);
+        if(!jsonMatch)throw new Error('Could not parse response');
+        const parsed=JSON.parse(jsonMatch[0]);
+        setOcrData(parsed);
+        setStep('reconcile');
+      }catch(err){
+        setError(err.message);setStep('capture');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const getMatch=(appVal,bookVal)=>{
+    if(bookVal===null||bookVal===undefined)return 'unknown';
+    if(appVal===bookVal)return 'match';
+    if(Math.abs(appVal-bookVal)<=1)return 'close';
+    return 'mismatch';
+  };
+  const matchColor=(m)=>m==='match'?'var(--green)':m==='close'?'var(--orange)':'var(--red)';
+
+  const applyFixes=()=>{
+    const writeable=['reb','ast','stl','blk','to','foul','ftm'];
+    Object.entries(resolved).forEach(([key,val])=>{
+      const [pid,stat]=key.split('__');
+      if(writeable.includes(stat)){
+        db.ref('games/'+gameId+'/playerStats/'+pid+'/'+stat).set(val);
+      }
+    });
+    setStep('done');
+  };
+
+  const STAT_COLS=['pts','fgm','fga','ftm','fta','reb','ast','stl','blk','to','foul'];
+  const STAT_LABELS=['PTS','FGM','FGA','FTM','FTA','REB','AST','STL','BLK','TO','PF'];
+  const WRITEABLE=new Set(['reb','ast','stl','blk','to','foul','ftm','fta']);
+
+  return h('div',{style:{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,.85)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16},onClick:onClose},
+    h('div',{className:'card',style:{maxWidth:720,width:'100%',maxHeight:'90vh',overflow:'auto',padding:20},onClick:e=>e.stopPropagation()},
+      h('h3',{style:{marginBottom:12}},'📋 Scorebook Reconciliation'),
+
+      step==='capture'&&h('div',null,
+        image&&h('img',{src:image,style:{width:'100%',borderRadius:8,marginBottom:12}}),
+        error&&h('div',{style:{padding:12,background:'rgba(239,68,68,.15)',borderRadius:8,color:'var(--red)',fontSize:13,marginBottom:12}},error),
+        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:12}},'Take a photo of the official scorebook or select from your camera roll.'),
+        h('input',{ref:fileRef,type:'file',accept:'image/*',capture:'environment',
+          style:{display:'none'},onChange:handleCapture}),
+        h('button',{className:'btn btn-blue',style:{width:'100%',padding:'14px',fontSize:16,marginBottom:8},
+          onClick:()=>fileRef.current?.click()},'📷 Capture Scorebook Photo'),
+        h('button',{className:'btn btn-dark',style:{width:'100%'},onClick:onClose},'Cancel')),
+
+      step==='loading'&&h('div',{style:{textAlign:'center',padding:40}},
+        h('div',{style:{fontSize:36,marginBottom:16}},'🔍'),
+        h('div',{style:{fontWeight:700,marginBottom:8}},'Reading scorebook...'),
+        h('div',{style:{fontSize:13,color:'var(--text2)'}},'Claude is extracting stats from the photo. This may take a few seconds.')),
+
+      step==='reconcile'&&ocrData&&h('div',null,
+        h('div',{style:{fontSize:12,color:'var(--text2)',marginBottom:8}},'🟢 Match  🟡 Off by 1  🔴 Mismatch — Tap a colored cell to toggle between app & book values.'),
+        h('div',{style:{fontSize:11,color:'var(--text2)',marginBottom:12,fontStyle:'italic'}},'Note: FGM/FGA/3PT/PTS are shot-chart based and shown for reference only. FT, REB, AST, STL, BLK, TO, PF can be corrected.'),
+        h('div',{style:{overflowX:'auto',WebkitOverflowScrolling:'touch'}},
+          h('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:11,textAlign:'center'}},
+            h('thead',null,h('tr',{style:{borderBottom:'2px solid var(--border)'}},
+              h('th',{style:{textAlign:'left',padding:'4px 6px',fontSize:10}},'Player'),
+              h('th',{style:{padding:'4px 2px',fontSize:9}},'Src'),
+              ...STAT_LABELS.map(l=>h('th',{key:l,style:{padding:'4px 3px',fontSize:10}},l)))),
+            h('tbody',null,
+              pids.map(pid=>{
+                const p=roster.find(r=>r.id===pid);
+                const app=appStats[pid];
+                const bookPlayer=ocrData.players?.find(bp=>String(bp.number)===String(p?.number));
+                if(!bookPlayer)return h('tr',{key:pid,style:{borderBottom:'1px solid var(--border)'}},
+                  h('td',{style:{textAlign:'left',padding:'6px',fontWeight:600,fontSize:11}},'#'+(p?.number||'?')+' '+(p?.name||'?')),
+                  h('td',{colSpan:STAT_COLS.length+1,style:{color:'var(--text2)',fontStyle:'italic',padding:6}},'Not found in scorebook'));
+
+                return [
+                  h('tr',{key:pid+'_app',style:{borderTop:'1px solid var(--border)'}},
+                    h('td',{rowSpan:2,style:{textAlign:'left',verticalAlign:'middle',padding:'4px 6px',fontWeight:600,fontSize:11}},'#'+(p?.number||'')+' '+(p?.name||'')),
+                    h('td',{style:{fontSize:9,color:'var(--blue)',fontWeight:700,padding:'2px'}},'APP'),
+                    ...STAT_COLS.map(col=>{
+                      const appVal=app[col]||0;
+                      const bookVal=bookPlayer[col];
+                      const m=getMatch(appVal,bookVal);
+                      const rKey=pid+'__'+col;
+                      const isResolved=resolved[rKey]!==undefined;
+                      const useBook=isResolved&&resolved[rKey]===bookVal;
+                      const canToggle=m!=='match'&&m!=='unknown'&&WRITEABLE.has(col);
+                      return h('td',{key:col,
+                        style:{padding:'3px 2px',
+                          background:m==='unknown'?'transparent':isResolved?(useBook?'rgba(239,68,68,.1)':'rgba(34,197,94,.15)'):
+                            m==='match'?'rgba(34,197,94,.08)':m==='close'?'rgba(245,158,11,.1)':'rgba(239,68,68,.1)',
+                          cursor:canToggle?'pointer':'default',
+                          fontWeight:!useBook?700:400,
+                          color:!useBook?'var(--text)':'var(--text2)'},
+                        onClick:()=>{if(canToggle){
+                          if(!isResolved||resolved[rKey]!==appVal)setResolved(r=>({...r,[rKey]:appVal}));
+                          else setResolved(r=>({...r,[rKey]:bookVal}));
+                        }}
+                      },appVal)})),
+                  h('tr',{key:pid+'_book'},
+                    h('td',{style:{fontSize:9,color:'var(--orange)',fontWeight:700,padding:'2px'}},'BOOK'),
+                    ...STAT_COLS.map(col=>{
+                      const appVal=app[col]||0;
+                      const bookVal=bookPlayer[col];
+                      const m=getMatch(appVal,bookVal);
+                      const rKey=pid+'__'+col;
+                      const isResolved=resolved[rKey]!==undefined;
+                      const useBook=isResolved&&resolved[rKey]===bookVal;
+                      const canToggle=m!=='match'&&m!=='unknown'&&WRITEABLE.has(col);
+                      return h('td',{key:col,
+                        style:{padding:'3px 2px',color:bookVal===null||bookVal===undefined?'var(--text2)':matchColor(m),
+                          fontWeight:useBook?700:400,
+                          cursor:canToggle?'pointer':'default'},
+                        onClick:()=>{if(canToggle){
+                          if(!isResolved||resolved[rKey]!==bookVal)setResolved(r=>({...r,[rKey]:bookVal}));
+                          else setResolved(r=>({...r,[rKey]:appVal}));
+                        }}
+                      },bookVal!==null&&bookVal!==undefined?bookVal:'—')}))
+                ];
+              }).flat()))),
+        h('div',{style:{display:'flex',gap:8,marginTop:16}},
+          h('button',{className:'btn btn-dark',style:{flex:1},onClick:onClose},'Dismiss'),
+          Object.keys(resolved).length>0&&h('button',{className:'btn btn-blue',style:{flex:1},onClick:applyFixes},
+            'Apply '+Object.keys(resolved).length+' Fix'+(Object.keys(resolved).length>1?'es':'')))),
+
+      step==='done'&&h('div',{style:{textAlign:'center',padding:40}},
+        h('div',{style:{fontSize:36,marginBottom:16}},'✅'),
+        h('div',{style:{fontWeight:700,marginBottom:8}},'Stats Reconciled'),
+        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:16}},'Adjustable stats (FT, REB, AST, STL, BLK, TO, PF) have been updated in Firebase. Shot-based stats (FG, 3PT, PTS) require manual shot edits if needed.'),
+        h('button',{className:'btn btn-blue',style:{width:'100%'},onClick:onClose},'Done'))));
+}
+
 // === POST-GAME REPORT ===
 function PostGameReport({gameId,games,roster,onSnapshot}){
   const game=games[gameId];
   const reportRef=useRef(null);
+  const [showReconcile,setShowReconcile]=useState(false);
   if(!game)return h('div',{className:'empty'},'Game not found');
   const team=calcTeamStats(game);
   const leaders=getStatLeaders(game,roster);
@@ -987,7 +1180,8 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
     h('div',{style:{display:'flex',gap:8,marginBottom:16,flexWrap:'wrap'}},
       h('button',{className:'btn btn-blue btn-sm',style:{fontWeight:700},onClick:()=>onSnapshot&&onSnapshot(gameId)},'📊 SNAPSHOT'),
       h('button',{className:'btn btn-dark btn-sm',onClick:exportImage},'📸 Save as Image'),
-      h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 Download XLS')),
+      h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 Download XLS'),
+      h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowReconcile(true)},'📋 Reconcile')),
     h('div',{ref:reportRef,className:'card',style:{padding:24}},
       h('div',{style:{textAlign:'center',marginBottom:24}},
         h('div',{style:{fontFamily:'Archivo',fontSize:12,color:'var(--blue)',fontWeight:700,letterSpacing:'0.22em',textTransform:'uppercase',marginBottom:4}},'Shorewood Hoops'),
@@ -1014,7 +1208,8 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
       h('div',{className:'report-section'},h('h3',null,'📊 Team Highlight'),
         h('div',{className:'compelling-stat'},compelling)),
       h('div',{className:'report-section',style:{marginTop:16}},h('h3',null,'🎯 Game Goals'),
-        h(GameGoals,{game,gameId,editable:false}))));
+        h(GameGoals,{game,gameId,editable:false}))),
+    showReconcile&&h(ScoreBookReconcile,{gameId,game,roster,onClose:()=>setShowReconcile(false)}));
 }
 
 // === ROSTER SCREEN ===
@@ -1467,6 +1662,7 @@ function App(){
     season:()=>h(SeasonStatsScreen,{roster,games}),
     leaderboard:()=>h(LeaderboardScreen,{roster,games}),
     reports:()=>h(ReportsScreen,{roster,games,onSnapshot:id=>setHistorySnap(id)}),
+    settings:()=>h(SettingsScreen),
   };
 
   return h('div',{className:'app'},
@@ -1478,7 +1674,7 @@ function App(){
         isLive&&h('button',{className:'btn btn-dark btn-sm',onClick:leaveGame},'Leave'),
         activeGameId&&!isLive&&h('button',{className:'btn btn-blue btn-sm',onClick:()=>setScreen('live')},'◉ Live'))),
     !isLive&&h('div',{className:'nav'},
-      [{k:'roster',l:'Roster'},{k:'newgame',l:'New Game'},{k:'history',l:'Games'},{k:'reports',l:'Reports'}]
+      [{k:'roster',l:'Roster'},{k:'newgame',l:'New Game'},{k:'history',l:'Games'},{k:'reports',l:'Reports'},{k:'settings',l:'⚙️'}]
         .map(n=>h('button',{key:n.k,className:screen===n.k?'active':'',onClick:()=>setScreen(n.k)},n.l))),
     // Live game banner on non-live screens
     !isLive&&screen!=='pickrole'&&activeGames.length>0&&!activeGameId&&h('div',{style:{padding:'8px 16px'}},

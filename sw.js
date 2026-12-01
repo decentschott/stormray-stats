@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sw-hoops-v11';
+const CACHE_NAME = 'sw-hoops-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -35,6 +35,11 @@ self.addEventListener('fetch', e => {
 
   // Let Firebase Realtime Database requests pass through (they use WebSocket and XHR)
   if (url.hostname.includes('firebaseio.com') || url.hostname.includes('googleapis.com')) {
+    return;
+  }
+
+  // Let Anthropic API requests pass through (scorebook reconciliation)
+  if (url.hostname.includes('anthropic.com')) {
     return;
   }
 
