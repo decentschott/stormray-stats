@@ -181,6 +181,8 @@ const TEAM_KEYS=['fgm','fga','tpm','tpa','ftm','fta','pts','oreb','dreb','reb','
 function calcTeamStats(game,qs){
   const team={};TEAM_KEYS.forEach(k=>team[k]=0);
   toArr(game.activePlayers).forEach(pid=>{const s=calcPlayerStats(game,pid,qs);TEAM_KEYS.forEach(k=>team[k]+=s[k])});
+  // hustle plays credited to the whole team (pid 'team', e.g. a 5 Second Count)
+  team.hustle+=objToArr(game.hustlePlays).filter(hp=>hp.pid==='team'&&inQs(hp.quarter,qs)).length;
   return team;
 }
 
@@ -493,12 +495,13 @@ function render(A){
   const hit=A.goals.filter(x=>x.hit).length;
   const byP={};A.hustle.forEach(hp=>{(byP[hp.pid]=byP[hp.pid]||[]).push(hp.tag||'Hustle play')});
   const hrows=A.players.filter(p=>byP[p.pid]).sort((a,b)=>byP[b.pid].length-byP[a.pid].length);
+  if(byP.team)hrows.push({pid:'team',num:'',first:'Team'});
   const tags={};A.hustle.forEach(hp=>{const k=hp.tag||'Hustle play';tags[k]=(tags[k]||0)+1});
   html+=`<section class="two">
     <div class="panel"><h2>Game goals <small>${hit} of ${A.goals.length} met</small></h2>${A.goals.map(x=>`<div class="goal"><div class="gm ${x.hit?'hit':'miss'}">${x.hit?'✓':'✕'}</div><div class="gl">${x.label}</div><div class="gv">${x.value}${x.unit}</div><div class="gt">${x.dir==='lte'?'≤':'≥'}${x.target}</div></div>`).join('')}
       <div class="note">Opp FT attempts, kills, opponent rebounds and energy are entered by the staff. A goal left at 0 means it was not logged.</div></div>
     <div class="panel"><h2>Hustle plays <small>${A.hustle.length} logged</small></h2>${hrows.length?hrows.map(p=>{const c={};byP[p.pid].forEach(x=>c[x]=(c[x]||0)+1);
-      return `<div class="hrow"><div><b>#${esc(p.num)} ${esc(p.first)}</b><div>${Object.keys(c).map(k=>`<span class="tag">${esc(k)}${c[k]>1?' ×'+c[k]:''}</span>`).join('')}</div></div><div class="gv" style="font-family:'Bebas Neue';font-size:22px">${byP[p.pid].length}</div></div>`}).join('')
+      return `<div class="hrow"><div><b>${p.pid==='team'?'Team':'#'+esc(p.num)+' '+esc(p.first)}</b><div>${Object.keys(c).map(k=>`<span class="tag">${esc(k)}${c[k]>1?' ×'+c[k]:''}</span>`).join('')}</div></div><div class="gv" style="font-family:'Bebas Neue';font-size:22px">${byP[p.pid].length}</div></div>`}).join('')
       +`<div class="note">By type: ${Object.keys(tags).sort((a,b)=>tags[b]-tags[a]).map(k=>esc(k)+' '+tags[k]).join(' · ')}</div>`:'<div class="ins-none">No hustle plays logged for this game.</div>'}</div>
   </section>`;
 

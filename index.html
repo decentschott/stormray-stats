@@ -217,7 +217,10 @@ const DEVICE_ID = localStorage.getItem('sw_hoops_did') || localStorage.getItem('
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const toArr=v=>Array.isArray(v)?v:(v?Object.values(v):[]);
 const objToArr=o=>o?Object.values(o):[];
-const HUSTLE_TAGS=['Dove for loose ball','Took a charge','Deflection','Box out','Hustle back on D','Saved possession','50/50 ball','Screen & recover'];
+const HUSTLE_TAGS=['Dove for loose ball','Took a charge','Deflection','Box out','Hustle back on D','Saved possession','50/50 ball','Screen & recover','5 Second Count'];
+// A 5 Second Count can be credited to one player or to the whole team (stored with pid 'team')
+const TEAM_PID='team',TEAM_TAG='5 Second Count';
+const hpWho=(hp,roster)=>{if(hp.pid===TEAM_PID)return 'TEAM';const p=roster.find(r=>r.id===hp.pid);return p?`#${p.number} ${p.name}`:'?'};
 
 // === PERIOD FILTER (quarter / half) ===
 // Shots and hustle plays carry a quarter. Counted stats (FT, REB, AST, STL, BLK, TO, PF) are also
@@ -278,6 +281,7 @@ function calcTeamStats(game,qs){
   const pids=toArr(game.activePlayers);
   const team={fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,pts:0,oreb:0,dreb:0,reb:0,rebOld:0,ast:0,stl:0,blk:0,to:0,foul:0,hustle:0};
   pids.forEach(pid=>{const s=calcPlayerStats(game,pid,qs);Object.keys(team).forEach(k=>{if(typeof s[k]==='number')team[k]+=s[k]})});
+  team.hustle+=objToArr(game.hustlePlays).filter(hp=>hp.pid===TEAM_PID&&inQs(hp.quarter,qs)).length;
   team.fgp=team.fga?((team.fgm/team.fga)*100).toFixed(1):'-';
   team.tpp=team.tpa?((team.tpm/team.tpa)*100).toFixed(1):'-';
   team.ftp=team.fta?((team.ftm/team.fta)*100).toFixed(1):'-';
@@ -557,6 +561,11 @@ function HustleModal({roster,activePlayers,selectedPid,onSave,onClose}){
   const [pid,setPid]=useState(selectedPid||'');
   const [tag,setTag]=useState('');
   const [note,setNote]=useState('');
+  const [forTeam,setForTeam]=useState(false);
+  const teamOk=tag===TEAM_TAG;
+  const effPid=teamOk&&forTeam?TEAM_PID:pid;
+  const selP=roster.find(r=>r.id===pid);
+  const opt=(on,label,onClick)=>h('button',{className:'btn btn-sm',style:{flex:1,background:on?'var(--blue)':'var(--card2)',color:on?'#fff':'var(--text)',border:`1px solid ${on?'var(--blue)':'var(--border)'}`},onClick},label);
   return h('div',{className:'modal-overlay',onClick:onClose},
     h('div',{className:'modal',onClick:e=>e.stopPropagation()},
       h('h3',null,'⚡ Shorewood Hustle Play'),
@@ -569,12 +578,17 @@ function HustleModal({roster,activePlayers,selectedPid,onSave,onClose}){
         h('label',{style:{fontSize:12,color:'var(--text2)',display:'block',marginBottom:6}},'Type'),
         h('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},
           HUSTLE_TAGS.map(t=>h('button',{key:t,className:'btn btn-sm',style:{background:tag===t?'var(--blue)':'var(--card2)',color:tag===t?'#fff':'var(--text)',border:`1px solid ${tag===t?'var(--blue)':'var(--border)'}`},onClick:()=>setTag(t)},t)))),
+      teamOk&&h('div',{style:{marginBottom:12}},
+        h('label',{style:{fontSize:12,color:'var(--text2)',display:'block',marginBottom:6}},'Give it to'),
+        h('div',{style:{display:'flex',gap:6}},
+          opt(!forTeam,selP?'#'+selP.number+' '+selP.name.split(' ')[0]:'One player',()=>setForTeam(false)),
+          opt(forTeam,'TEAM',()=>setForTeam(true)))),
       h('div',{style:{marginBottom:16}},
         h('label',{style:{fontSize:12,color:'var(--text2)',display:'block',marginBottom:6}},'Note (optional)'),
         h('input',{type:'text',placeholder:'Brief description...',value:note,onChange:e=>setNote(e.target.value),style:{width:'100%'}})),
       h('div',{style:{display:'flex',gap:8}},
         h('button',{className:'btn btn-dark',style:{flex:1},onClick:onClose},'Cancel'),
-        h('button',{className:'btn btn-blue',style:{flex:1},disabled:!pid||!tag,onClick:()=>{if(pid&&tag)onSave({id:uid(),pid,tag,note,ts:Date.now()})}},'Save'))));
+        h('button',{className:'btn btn-blue',style:{flex:1},disabled:!effPid||!tag,onClick:()=>{if(effPid&&tag)onSave({id:uid(),pid:effPid,tag,note,ts:Date.now()})}},'Save'))));
 }
 
 // === GAME BAR (shared) ===
@@ -794,7 +808,7 @@ function CoachView({game,gameId,roster,onEnd,games}){
         hustles.sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,10).map(hp=>{
           const p=roster.find(r=>r.id===hp.pid);
           return h('div',{key:hp.id,className:'hustle-row'},
-            h('span',{style:{fontWeight:600}},p?`#${p.number} ${p.name}`:'?'),
+            h('span',{style:{fontWeight:600}},hpWho(hp,roster)),
             h('span',{style:{margin:'0 8px',color:'var(--text2)'}},'-'),
             h('span',{className:'hustle-tag'},hp.tag),
             hp.note&&h('span',{style:{fontSize:13,color:'var(--text2)',marginLeft:4}},hp.note),
@@ -1302,9 +1316,10 @@ function HustleEditor({gameId,game,roster,onClose}){
   const add=()=>{if(!pid||!tag||!quarter)return;
     const hp={id:uid(),pid,tag,note:note.trim(),quarter,ts:Date.now(),addedAfter:true};
     db.ref(`games/${gameId}/hustlePlays/${hp.id}`).set(hp);
-    setAdded(n=>n+1);setTag('');setNote('')};   // keep player and quarter for quick back-to-back entry
-  const remove=hp=>{const p=roster.find(r=>r.id===hp.pid);
-    if(confirm('Remove this hustle play?\n'+(p?'#'+p.number+' '+p.name:'?')+' - '+hp.tag))db.ref(`games/${gameId}/hustlePlays/${hp.id}`).remove()};
+    setAdded(n=>n+1);setTag('');setNote('');if(pid===TEAM_PID)setPid('')};   // keep player and quarter for quick back-to-back entry
+  const pickTag=t=>{setTag(t);if(t!==TEAM_TAG&&pid===TEAM_PID)setPid('')};
+  const remove=hp=>{
+    if(confirm('Remove this hustle play?\n'+hpWho(hp,roster)+' - '+hp.tag))db.ref(`games/${gameId}/hustlePlays/${hp.id}`).remove()};
   const pill=(on,label,onClick,key)=>h('button',{key,className:'btn btn-sm',style:{background:on?'var(--blue)':'var(--card2)',color:on?'#fff':'var(--text)',border:`1px solid ${on?'var(--blue)':'var(--border)'}`},onClick},label);
   const lab=t=>h('label',{style:{fontSize:12,color:'var(--text2)',display:'block',margin:'12px 0 6px',fontWeight:700,letterSpacing:'0.06em'}},t);
   return h('div',{style:{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,.85)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:12}},
@@ -1313,9 +1328,11 @@ function HustleEditor({gameId,game,roster,onClose}){
       h('div',{style:{fontSize:12,color:'var(--text2)'}},'Add a hustle play that was missed during the game, or remove one that was recorded by mistake. Changes save right away.'),
       lab('ADD A HUSTLE PLAY'),
       h('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},pids.map(id=>{const p=roster.find(r=>r.id===id);
-        return p?pill(pid===id,'#'+p.number+' '+p.name.split(' ')[0],()=>setPid(id),id):null})),
+        return p?pill(pid===id,'#'+p.number+' '+p.name.split(' ')[0],()=>setPid(id),id):null}),
+        tag===TEAM_TAG&&pill(pid===TEAM_PID,'TEAM',()=>setPid(TEAM_PID),TEAM_PID)),
+      tag!==TEAM_TAG&&h('div',{style:{fontSize:11,color:'var(--text2)',marginTop:6}},'A 5 Second Count can also be given to the TEAM. Pick that type and a TEAM button appears here.'),
       lab('TYPE'),
-      h('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},HUSTLE_TAGS.map(t=>pill(tag===t,t,()=>setTag(t),t))),
+      h('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},HUSTLE_TAGS.map(t=>pill(tag===t,t,()=>pickTag(t),t))),
       lab('QUARTER'),
       h('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},[1,2,3,4,5].map(q=>pill(quarter===q,qLabel(q),()=>setQuarter(q),q))),
       lab('NOTE (OPTIONAL)'),
@@ -1328,7 +1345,7 @@ function HustleEditor({gameId,game,roster,onClose}){
       plays.map(hp=>{const p=roster.find(r=>r.id===hp.pid);
         return h('div',{key:hp.id,className:'hustle-row',style:{display:'flex',alignItems:'center',gap:8}},
           h('span',{style:{fontSize:11,color:'var(--text2)',fontWeight:700,width:26}},hp.quarter?qLabel(hp.quarter):''),
-          h('span',{style:{fontWeight:600}},p?`#${p.number} ${p.name}`:'?'),
+          h('span',{style:{fontWeight:600}},hpWho(hp,roster)),
           h('span',{className:'hustle-tag'},hp.tag),
           h('span',{style:{fontSize:13,color:'var(--text2)',flex:1}},hp.note||''),
           h('button',{className:'btn btn-sm btn-dark',style:{color:'var(--red)',padding:'4px 10px'},onClick:()=>remove(hp)},'✕'))}),
@@ -1435,7 +1452,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
       shotData.push([p?.name||'?',p?.number||'',Math.round(s.x),Math.round(s.y),s.is3?'3PT':'2PT',s.made?'Made':'Missed',s.quarter<=4?`Q${s.quarter}`:'OT'])});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(shotData),'Shot Chart');
     const hustleData=[['Player','#','Type','Note','Quarter']];
-    hustles.forEach(hp=>{const p=roster.find(r=>r.id===hp.pid);hustleData.push([p?.name||'?',p?.number||'',hp.tag,hp.note||'',hp.quarter<=4?`Q${hp.quarter}`:'OT'])});
+    hustles.forEach(hp=>{const p=roster.find(r=>r.id===hp.pid);hustleData.push([hp.pid===TEAM_PID?'TEAM':p?.name||'?',p?.number||'',hp.tag,hp.note||'',hp.quarter<=4?`Q${hp.quarter}`:'OT'])});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(hustleData),'Hustle Plays');
     XLSX.writeFile(wb,`Shorewood_vs_${game.opponent}_${game.date}.xlsx`)};
   const leaderItems=[{label:'Points',data:leaders.pts},{label:'Rebounds',data:leaders.reb},{label:'Assists',data:leaders.ast},
@@ -1470,7 +1487,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
       hustles.length>0&&h('div',{className:'report-section'},h('h3',null,'⚡ Shorewood Hustle Plays'),
         hustles.map(hp=>{const p=roster.find(r=>r.id===hp.pid);
           return h('div',{key:hp.id,className:'hustle-row'},
-            h('span',{style:{fontWeight:600}},p?`#${p.number} ${p.name}`:'?'),
+            h('span',{style:{fontWeight:600}},hpWho(hp,roster)),
             h('span',{style:{margin:'0 8px',color:'var(--text2)'}},'-'),
             h('span',{className:'hustle-tag'},hp.tag),
             hp.note&&h('span',{style:{fontSize:13,color:'var(--text2)',marginLeft:4}},hp.note))})),
@@ -1798,7 +1815,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
       hustles.length>0&&h('div',{className:'report-section'},h('h3',null,'⚡ Hustle Plays'),
         hustles.map(hp=>{const p=roster.find(r=>r.id===hp.pid);
           return h('div',{key:hp.id,className:'hustle-row'},
-            h('span',{style:{fontWeight:600}},p?`#${p.number} ${p.name}`:'?'),
+            h('span',{style:{fontWeight:600}},hpWho(hp,roster)),
             h('span',{style:{margin:'0 8px',color:'var(--text2)'}},'-'),
             h('span',{className:'hustle-tag'},hp.tag),
             hp.note&&h('span',{style:{fontSize:13,color:'var(--text2)',marginLeft:4}},hp.note))})),
