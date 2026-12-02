@@ -934,7 +934,7 @@ const GAME_GOALS=[
   {id:'fta',label:'FT Attempts',target:24,dir:'gte',unit:'',calc:g=>calcTeamStats(g).fta},
   {id:'oppFta',label:'Opp FT Att',target:15,dir:'lte',unit:'',calc:g=>g.oppFta||0},
   {id:'kills',label:'Kills',target:5,dir:'gte',unit:'',calc:g=>g.kills||0,note:'3 consec stops = 1'},
-  {id:'orebPct',label:'OREB %',target:38,dir:'gte',unit:'%',calc:g=>{const t=calcTeamStats(g);const oreb=g.teamOreb||0;const totalOreb=oreb+(g.oppDreb||0);return totalOreb?Math.round((oreb/totalOreb)*100):0}},
+  // OREB % goal switched off for now (the percentage math is being reworked); OREB and OPP DREB are still counted
   {id:'oppOreb',label:'Opp OREB',target:9,dir:'lte',unit:'',calc:g=>g.oppOreb||0},
   {id:'energy',label:'Energy',target:1,dir:'gte',unit:'',calc:g=>g.energyRating||0,note:'Coach rates 0-3'}
 ];
