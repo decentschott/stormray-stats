@@ -77,6 +77,8 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .box-table td{padding:6px;text-align:center;border-bottom:1px solid var(--border)}
 .box-table td:first-child{text-align:left;font-weight:600;white-space:nowrap}
 .box-table tr:last-child td{font-weight:700;border-top:2px solid var(--blue);border-bottom:none}
+.modal .box-table th{letter-spacing:0.04em;padding:8px 3px}
+.modal .box-table td{padding:6px 3px}
 .report-section{margin-bottom:20px}
 .report-section h3{font-family:'Archivo',sans-serif;font-size:12px;color:var(--blue);text-transform:uppercase;letter-spacing:0.22em;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px}
 .leader-row{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--card2);border-radius:8px;margin-bottom:6px}
@@ -268,13 +270,13 @@ function calcPlayerStats(game,pid,qs){
   const ftm=p.ftm||0,fta=(p.ftm||0)+(p.ftx||0);
   const pts=(fgm-tpm)*2+tpm*3+ftm;
   return {fgm,fga,fgp:fga?((fgm/fga)*100).toFixed(0):'-',tpm,tpa,tpp:tpa?((tpm/tpa)*100).toFixed(0):'-',
-    ftm,fta,ftp:fta?((ftm/fta)*100).toFixed(0):'-',pts,reb:p.reb||0,ast:p.ast||0,stl:p.stl||0,blk:p.blk||0,
+    ftm,fta,ftp:fta?((ftm/fta)*100).toFixed(0):'-',pts,oreb:p.oreb||0,dreb:p.dreb||0,reb:(p.reb||0)+(p.oreb||0)+(p.dreb||0),rebOld:p.reb||0,ast:p.ast||0,stl:p.stl||0,blk:p.blk||0,
     to:p.to||0,foul:p.foul||0,hustle:objToArr(game.hustlePlays).filter(hp=>hp.pid===pid&&inQs(hp.quarter,qs)).length};
 }
 
 function calcTeamStats(game,qs){
   const pids=toArr(game.activePlayers);
-  const team={fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,pts:0,reb:0,ast:0,stl:0,blk:0,to:0,foul:0,hustle:0};
+  const team={fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,pts:0,oreb:0,dreb:0,reb:0,rebOld:0,ast:0,stl:0,blk:0,to:0,foul:0,hustle:0};
   pids.forEach(pid=>{const s=calcPlayerStats(game,pid,qs);Object.keys(team).forEach(k=>{if(typeof s[k]==='number')team[k]+=s[k]})});
   team.fgp=team.fga?((team.fgm/team.fga)*100).toFixed(1):'-';
   team.tpp=team.tpa?((team.tpm/team.tpa)*100).toFixed(1):'-';
@@ -658,8 +660,8 @@ function OffenseView({game,gameId,roster,onEnd,games}){
           return h('button',{key,className:'stat-btn',onClick:()=>addStat(key)},
             h('span',{className:'count'},count),h('span',null,labels[key]))})),
       h('div',{className:'grid4'},
-        h('button',{className:'stat-btn',onClick:()=>db.ref(`games/${gameId}/teamOreb`).set((game.teamOreb||0)+1)},
-          h('span',{className:'count'},game.teamOreb||0),h('span',null,'OREB')),
+        h('button',{className:'stat-btn',onClick:()=>addStat('oreb')},
+          h('span',{className:'count'},selPid?game.playerStats?.[selPid]?.oreb||0:0),h('span',null,'OFF REB')),
         h('button',{className:'stat-btn',onClick:()=>db.ref(`games/${gameId}/oppFta`).set((game.oppFta||0)+1)},
           h('span',{className:'count'},game.oppFta||0),h('span',null,'OPP FTA')),
         h('button',{className:'stat-btn undo',onClick:undo},'↩ UNDO')),
@@ -711,14 +713,14 @@ function DefenseView({game,gameId,roster,onEnd,games}){
         h('div',{style:{fontSize:48,fontWeight:800,color:'var(--blue)',marginBottom:4}},selPlayer.number),
         h('div',{style:{fontSize:20,fontWeight:700,marginBottom:12}},selPlayer.name),
         h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr 1fr',gap:16,textAlign:'center'}},
-          [{k:'reb',l:'REB'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'foul',l:'PF'}].map(s=>
+          [{k:'dreb',l:'DEF REB'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'foul',l:'PF'}].map(s=>
             h('div',{key:s.k},h('div',{style:{fontSize:28,fontWeight:800,color:'var(--blue)'}},pStats[s.k]||0),
               h('div',{style:{fontSize:11,color:'var(--text2)',fontWeight:700}},s.l))))):
         h('div',{className:'empty'},'Select a player')),
     h('div',{className:'stat-bar'},
       h('div',{className:'grid4',style:{marginBottom:6}},
-        ['reb','stl','blk','foul'].map(key=>{
-          const labels={reb:'REB',stl:'STL',blk:'BLK',foul:'FOUL'};
+        ['dreb','stl','blk','foul'].map(key=>{
+          const labels={dreb:'DEF REB',stl:'STL',blk:'BLK',foul:'FOUL'};
           const count=selPid&&game.playerStats?.[selPid]?game.playerStats[selPid][key]||0:0;
           return h('button',{key,className:'stat-btn',onClick:()=>addStat(key)},
             h('span',{className:'count'},count),h('span',null,labels[key]))})),
@@ -856,8 +858,8 @@ function BothView({game,gameId,roster,onEnd,games}){
             return h('button',{key,className:'stat-btn',onClick:()=>addStat(key)},
               h('span',{className:'count'},count),h('span',null,labels[key]))})),
         h('div',{className:'grid4'},
-          h('button',{className:'stat-btn',onClick:()=>db.ref(`games/${gameId}/teamOreb`).set((game.teamOreb||0)+1)},
-            h('span',{className:'count'},game.teamOreb||0),h('span',null,'OREB')),
+          h('button',{className:'stat-btn',onClick:()=>addStat('oreb')},
+            h('span',{className:'count'},selPid?game.playerStats?.[selPid]?.oreb||0:0),h('span',null,'OFF REB')),
           h('button',{className:'stat-btn',onClick:()=>db.ref(`games/${gameId}/oppFta`).set((game.oppFta||0)+1)},
             h('span',{className:'count'},game.oppFta||0),h('span',null,'OPP FTA')),
           h('button',{className:'stat-btn undo',onClick:undo},'↩ UNDO'))))
@@ -867,14 +869,14 @@ function BothView({game,gameId,roster,onEnd,games}){
           h('div',{style:{fontSize:48,fontWeight:800,color:'var(--blue)',marginBottom:4}},selPlayer.number),
           h('div',{style:{fontSize:20,fontWeight:700,marginBottom:12}},selPlayer.name),
           h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr 1fr',gap:16,textAlign:'center'}},
-            [{k:'reb',l:'REB'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'foul',l:'PF'}].map(s=>
+            [{k:'dreb',l:'DEF REB'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'foul',l:'PF'}].map(s=>
               h('div',{key:s.k},h('div',{style:{fontSize:28,fontWeight:800,color:'var(--blue)'}},pStats[s.k]||0),
                 h('div',{style:{fontSize:11,color:'var(--text2)',fontWeight:700}},s.l))))):
           h('div',{className:'empty'},'Select a player')),
       h('div',{className:'stat-bar'},
         h('div',{className:'grid4',style:{marginBottom:6}},
-          ['reb','stl','blk','foul'].map(key=>{
-            const labels={reb:'REB',stl:'STL',blk:'BLK',foul:'FOUL'};
+          ['dreb','stl','blk','foul'].map(key=>{
+            const labels={dreb:'DEF REB',stl:'STL',blk:'BLK',foul:'FOUL'};
             const count=selPid&&game.playerStats?.[selPid]?game.playerStats[selPid][key]||0:0;
             return h('button',{key,className:'stat-btn',onClick:()=>addStat(key)},
               h('span',{className:'count'},count),h('span',null,labels[key]))})),
@@ -908,7 +910,7 @@ function BoxScoreTable({game,roster,qs}){
   const team=calcTeamStats(game,qs);
   const cols=[{k:'pts',l:'PTS'},{k:'fgm',l:'FGM'},{k:'fga',l:'FGA'},{k:'fgp',l:'FG%'},
     {k:'tpm',l:'3PM'},{k:'tpa',l:'3PA'},{k:'tpp',l:'3P%'},{k:'ftm',l:'FTM'},{k:'fta',l:'FTA'},
-    {k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'to',l:'TO'},{k:'foul',l:'PF'}];
+    {k:'oreb',l:'OREB'},{k:'dreb',l:'DREB'},{k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'to',l:'TO'},{k:'foul',l:'PF'}];
   return h('div',{style:{overflowX:'auto'}},
     h('table',{className:'box-table'},
       h('thead',null,h('tr',null,h('th',null,'PLAYER'),...cols.map(c=>h('th',{key:c.k},c.l)))),
@@ -960,12 +962,11 @@ function GameGoals({game,gameId,editable}){
       h('span',{className:'goal-target'},g.dir==='lte'?`≤${g.target}`:`≥${g.target}`))));
 }
 
-// === OREB TRACKING for goals (add to Defense stat buttons) ===
+// === Opponent rebound + kills counters on the Defense buttons ===
+// (our own rebounds are recorded per player: OFF REB on offense, DEF REB on defense)
 function OrebButtons({game,gameId}){
   const setField=(f,v)=>db.ref(`games/${gameId}/${f}`).set(v);
-  return h('div',{className:'grid4',style:{marginTop:6}},
-    h('button',{className:'stat-btn',onClick:()=>setField('teamOreb',(game.teamOreb||0)+1)},
-      h('span',{className:'count'},game.teamOreb||0),h('span',null,'OREB')),
+  return h('div',{className:'grid3',style:{marginTop:6,gap:6}},
     h('button',{className:'stat-btn',onClick:()=>setField('oppOreb',(game.oppOreb||0)+1)},
       h('span',{className:'count'},game.oppOreb||0),h('span',null,'OPP OREB')),
     h('button',{className:'stat-btn',onClick:()=>setField('oppDreb',(game.oppDreb||0)+1)},
@@ -1175,7 +1176,7 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
   const matchColor=(m)=>m==='match'?'var(--green)':m==='close'?'var(--orange)':'var(--red)';
 
   const applyFixes=()=>{
-    const writeable=['reb','ast','stl','blk','to','foul','ftm'];
+    const writeable=['ast','stl','blk','to','foul','ftm'];
     Object.entries(resolved).forEach(([key,val])=>{
       const [pid,stat]=key.split('__');
       if(writeable.includes(stat)){
@@ -1187,7 +1188,7 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
 
   const STAT_COLS=['pts','fgm','fga','ftm','fta','reb','ast','stl','blk','to','foul'];
   const STAT_LABELS=['PTS','FGM','FGA','FTM','FTA','REB','AST','STL','BLK','TO','PF'];
-  const WRITEABLE=new Set(['reb','ast','stl','blk','to','foul','ftm','fta']);
+  const WRITEABLE=new Set(['ast','stl','blk','to','foul','ftm','fta']);
 
   return h('div',{style:{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,.85)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16},onClick:onClose},
     h('div',{className:'card',style:{maxWidth:720,width:'100%',maxHeight:'90vh',overflow:'auto',padding:20},onClick:e=>e.stopPropagation()},
@@ -1215,7 +1216,7 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
       step==='reconcile'&&ocrData&&h('div',null,
         attachMsg&&h('div',{style:{fontSize:12,color:attachMsg.startsWith('⚠')?'var(--orange)':'var(--green)',marginBottom:8}},attachMsg),
         h('div',{style:{fontSize:12,color:'var(--text2)',marginBottom:8}},'🟢 Match  🟡 Off by 1  🔴 Mismatch — Tap a colored cell to toggle between app & book values.'),
-        h('div',{style:{fontSize:11,color:'var(--text2)',marginBottom:12,fontStyle:'italic'}},'Note: FGM/FGA/3PT/PTS are shot-chart based and shown for reference only. FT, REB, AST, STL, BLK, TO, PF can be corrected.'),
+        h('div',{style:{fontSize:11,color:'var(--text2)',marginBottom:12,fontStyle:'italic'}},'Note: FGM/FGA/3PT/PTS are shot-chart based and REB is the total of offensive and defensive rebounds; these are shown for reference only (use Edit Stats to change them). FT, AST, STL, BLK, TO, PF can be corrected here.'),
         h('div',{style:{overflowX:'auto',WebkitOverflowScrolling:'touch'}},
           h('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:11,textAlign:'center'}},
             h('thead',null,h('tr',{style:{borderBottom:'2px solid var(--border)'}},
@@ -1284,15 +1285,15 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
       step==='done'&&h('div',{style:{textAlign:'center',padding:40}},
         h('div',{style:{fontSize:36,marginBottom:16}},'✅'),
         h('div',{style:{fontWeight:700,marginBottom:8}},'Stats Reconciled'),
-        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:16}},'Adjustable stats (FT, REB, AST, STL, BLK, TO, PF) have been updated in Firebase. Shot-based stats (FG, 3PT, PTS) require manual shot edits if needed.'),
+        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:16}},'Adjustable stats (FT, AST, STL, BLK, TO, PF) have been updated in Firebase. Shot-based stats (FG, 3PT, PTS) require manual shot edits if needed.'),
         h('button',{className:'btn btn-blue',style:{width:'100%'},onClick:onClose},'Done'))));
 }
 
 // === POST-GAME STAT EDITOR ===
 // Counted stats are written straight to playerStats. Field goals come from the shot chart, so a
 // corrected FG line is stored as a difference under games/{id}/fgAdj/{pid} = {m2,a2,m3,a3}.
-const EDIT_COLS=[['m2','2PM'],['a2','2PA'],['m3','3PM'],['a3','3PA'],['ftm','FTM'],['fta','FTA'],['reb','REB'],['ast','AST'],['stl','STL'],['blk','BLK'],['to','TO'],['foul','PF']];
-const TEAM_EDIT=[['oppScore','OPP SCORE'],['teamOreb','OREB'],['oppFta','OPP FT ATT'],['oppOreb','OPP OREB'],['oppDreb','OPP DREB'],['kills','KILLS'],['energyRating','ENERGY 0-3']];
+const EDIT_COLS_ALL=[['m2','2PM'],['a2','2PA'],['m3','3PM'],['a3','3PA'],['ftm','FTM'],['fta','FTA'],['oreb','OREB'],['dreb','DREB'],['rebOld','REB*'],['ast','AST'],['stl','STL'],['blk','BLK'],['to','TO'],['foul','PF']];
+const TEAM_EDIT_ALL=[['oppScore','OPP SCORE'],['teamOreb','TEAM OREB*'],['oppFta','OPP FT ATT'],['oppOreb','OPP OREB'],['oppDreb','OPP DREB'],['kills','KILLS'],['energyRating','ENERGY 0-3']];
 function chartedFG(game,pid){
   const sh=objToArr(game.shots).filter(s=>s.pid===pid);
   const m3=sh.filter(s=>s.made&&s.is3).length,a3=sh.filter(s=>s.is3).length;
@@ -1305,8 +1306,13 @@ function EditedTag({game}){
 }
 function StatEditor({gameId,game,roster,onClose}){
   const pids=toArr(game.activePlayers);
+  // Games scored before the OFF REB / DEF REB split carry one unsplit rebound count per player (REB*)
+  // and a team offensive rebound count (TEAM OREB*); those boxes only show on games that have them.
+  const hasOld=useMemo(()=>Object.values(game.playerStats||{}).some(p=>(p?.reb||0)>0),[]);
+  const EDIT_COLS=EDIT_COLS_ALL.filter(([k])=>k!=='rebOld'||hasOld);
+  const TEAM_EDIT=useMemo(()=>TEAM_EDIT_ALL.filter(([k])=>k!=='teamOreb'||(game.teamOreb||0)>0),[]);
   const orig=useMemo(()=>{const o={};pids.forEach(pid=>{const s=calcPlayerStats(game,pid);
-    o[pid]={m2:s.fgm-s.tpm,a2:s.fga-s.tpa,m3:s.tpm,a3:s.tpa,ftm:s.ftm,fta:s.fta,reb:s.reb,ast:s.ast,stl:s.stl,blk:s.blk,to:s.to,foul:s.foul}});return o},[]);
+    o[pid]={m2:s.fgm-s.tpm,a2:s.fga-s.tpa,m3:s.tpm,a3:s.tpa,ftm:s.ftm,fta:s.fta,oreb:s.oreb,dreb:s.dreb,rebOld:s.rebOld,ast:s.ast,stl:s.stl,blk:s.blk,to:s.to,foul:s.foul}});return o},[]);
   const origTeam=useMemo(()=>{const o={};TEAM_EDIT.forEach(([k])=>{o[k]=game[k]||0});return o},[]);
   const [vals,setVals]=useState(orig);
   const [team,setTeam]=useState(origTeam);
@@ -1323,7 +1329,7 @@ function StatEditor({gameId,game,roster,onClose}){
       if(v.ftm>v.fta){setErr(who+': FTM cannot be more than FTA');return}}
     if(team.energyRating>3){setErr('Energy is rated 0 to 3');return}
     pids.forEach(pid=>{if(!rowChanged(pid))return;const v=vals[pid],cur=game.playerStats?.[pid]||{};
-      db.ref(`games/${gameId}/playerStats/${pid}`).set({...cur,ftm:v.ftm,ftx:v.fta-v.ftm,reb:v.reb,ast:v.ast,stl:v.stl,blk:v.blk,to:v.to,foul:v.foul});
+      db.ref(`games/${gameId}/playerStats/${pid}`).set({...cur,ftm:v.ftm,ftx:v.fta-v.ftm,oreb:v.oreb,dreb:v.dreb,reb:v.rebOld,ast:v.ast,stl:v.stl,blk:v.blk,to:v.to,foul:v.foul});
       const c=chartedFG(game,pid),adj={m2:v.m2-c.m2,a2:v.a2-c.a2,m3:v.m3-c.m3,a3:v.a3-c.a3};
       db.ref(`games/${gameId}/fgAdj/${pid}`).set(Object.values(adj).some(x=>x)?adj:null)});
     TEAM_EDIT.forEach(([k])=>{if(team[k]!==origTeam[k])db.ref(`games/${gameId}/${k}`).set(team[k])});
@@ -1339,17 +1345,17 @@ function StatEditor({gameId,game,roster,onClose}){
       h('div',{style:{overflowX:'auto',WebkitOverflowScrolling:'touch'}},
         h('table',{className:'edit-table'},
           h('thead',null,h('tr',null,h('th',{style:{textAlign:'left'}},'PLAYER'),h('th',null,'PTS'),
-            EDIT_COLS.map(([k,l])=>h('th',{key:k,className:k==='m2'||k==='ftm'||k==='reb'?'grp':''},l)))),
+            EDIT_COLS.map(([k,l])=>h('th',{key:k,className:k==='m2'||k==='ftm'||k==='oreb'?'grp':''},l)))),
           h('tbody',null,pids.map(pid=>{const p=roster.find(r=>r.id===pid),v=vals[pid];
             return h('tr',{key:pid},
               h('td',{className:'pl'},'#'+(p?.number||'?')+' '+(p?.name?.split(' ')[0]||'')),
               h('td',{style:{fontWeight:800,color:pts(v)!==pts(orig[pid])?'var(--orange)':'var(--blue)'}},pts(v)),
-              EDIT_COLS.map(([k])=>h('td',{key:k,className:k==='m2'||k==='ftm'||k==='reb'?'grp':''},
+              EDIT_COLS.map(([k])=>h('td',{key:k,className:k==='m2'||k==='ftm'||k==='oreb'?'grp':''},
                 inp(v[k],orig[pid][k],n=>setVals(x=>({...x,[pid]:{...x[pid],[k]:n}}))))))})))),
       h('div',{style:{fontWeight:700,fontSize:12,letterSpacing:'0.1em',color:'var(--text2)',marginTop:14}},'TEAM & OPPONENT'),
       h('div',{className:'edit-team'},TEAM_EDIT.map(([k,l])=>h('label',{key:k},l,inp(team[k],origTeam[k],n=>setTeam(x=>({...x,[k]:n})))))),
       h('div',{style:{fontSize:13,margin:'10px 0',fontWeight:700}},'Final after changes: Shorewood '+teamPts+' — '+game.opponent+' '+team.oppScore),
-      h('div',{style:{fontSize:11,color:'var(--text2)',marginBottom:10}},'Field goals you add or remove here change the box score and points but do not add or remove dots on the shot chart. Corrections apply to full-game totals, not to the quarter and half views.'),
+      h('div',{style:{fontSize:11,color:'var(--text2)',marginBottom:10}},(hasOld?'REB* is this game\'s rebound count from before offensive and defensive rebounds were split; total rebounds = OREB + DREB + REB*. ':'')+'Field goals you add or remove here change the box score and points but do not add or remove dots on the shot chart. Corrections apply to full-game totals, not to the quarter and half views.'),
       err&&h('div',{style:{padding:10,background:'rgba(239,68,68,.15)',borderRadius:8,color:'var(--red)',fontSize:13,marginBottom:10}},err),
       h('div',{style:{display:'flex',gap:8}},
         h('button',{className:'btn btn-dark',style:{flex:1},onClick:onClose},'Cancel'),
@@ -1372,11 +1378,11 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
     try{const canvas=await html2canvas(el,{backgroundColor:'#0A0A0A',scale:2});
       const link=document.createElement('a');link.download=`shorewood_vs_${game.opponent}_${game.date}.png`;link.href=canvas.toDataURL();link.click()}catch(e){alert('Export failed: '+e.message)}};
   const exportXLS=()=>{const wb=XLSX.utils.book_new();const pids=toArr(game.activePlayers);
-    const boxData=[['Player','#','PTS','FGM','FGA','FG%','3PM','3PA','3P%','FTM','FTA','REB','AST','STL','BLK','TO','PF']];
+    const boxData=[['Player','#','PTS','FGM','FGA','FG%','3PM','3PA','3P%','FTM','FTA','OREB','DREB','REB','AST','STL','BLK','TO','PF']];
     pids.forEach(pid=>{const p=roster.find(r=>r.id===pid);const s=calcPlayerStats(game,pid);
-      boxData.push([p?.name||'?',p?.number||'',s.pts,s.fgm,s.fga,s.fgp+'%',s.tpm,s.tpa,s.tpp+'%',s.ftm,s.fta,s.reb,s.ast,s.stl,s.blk,s.to,s.foul])});
-    boxData.push(['TEAM','',team.pts,team.fgm,team.fga,team.fgp+'%',team.tpm,team.tpa,team.tpp+'%',team.ftm,team.fta,team.reb,team.ast,team.stl,team.blk,team.to,team.foul]);
-    const ws1=XLSX.utils.aoa_to_sheet(boxData);ws1['!cols']=[{wch:18},{wch:4},...Array(15).fill({wch:6})];XLSX.utils.book_append_sheet(wb,ws1,'Box Score');
+      boxData.push([p?.name||'?',p?.number||'',s.pts,s.fgm,s.fga,s.fgp+'%',s.tpm,s.tpa,s.tpp+'%',s.ftm,s.fta,s.oreb,s.dreb,s.reb,s.ast,s.stl,s.blk,s.to,s.foul])});
+    boxData.push(['TEAM','',team.pts,team.fgm,team.fga,team.fgp+'%',team.tpm,team.tpa,team.tpp+'%',team.ftm,team.fta,team.oreb,team.dreb,team.reb,team.ast,team.stl,team.blk,team.to,team.foul]);
+    const ws1=XLSX.utils.aoa_to_sheet(boxData);ws1['!cols']=[{wch:18},{wch:4},...Array(17).fill({wch:6})];XLSX.utils.book_append_sheet(wb,ws1,'Box Score');
     const shotData=[['Player','#','X','Y','2pt/3pt','Made/Missed','Quarter']];
     objToArr(game.shots).forEach(s=>{const p=roster.find(r=>r.id===s.pid);
       shotData.push([p?.name||'?',p?.number||'',Math.round(s.x),Math.round(s.y),s.is3?'3PT':'2PT',s.made?'Made':'Missed',s.quarter<=4?`Q${s.quarter}`:'OT'])});
@@ -1522,22 +1528,22 @@ function SeasonStatsScreen({roster,games}){
   const completed=Object.values(games).filter(g=>g.status==='completed');
   if(!completed.length)return h('div',{className:'empty'},'No completed games yet.');
   const playerSeasonStats={};
-  roster.forEach(p=>{playerSeasonStats[p.id]={gp:0,pts:0,reb:0,ast:0,stl:0,blk:0,to:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,hustle:0}});
+  roster.forEach(p=>{playerSeasonStats[p.id]={gp:0,pts:0,oreb:0,dreb:0,reb:0,ast:0,stl:0,blk:0,to:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,hustle:0}});
   completed.forEach(g=>{toArr(g.activePlayers).forEach(pid=>{if(!playerSeasonStats[pid])return;
     const s=calcPlayerStats(g,pid),ps=playerSeasonStats[pid];
-    ps.gp++;ps.pts+=s.pts;ps.reb+=s.reb;ps.ast+=s.ast;ps.stl+=s.stl;ps.blk+=s.blk;ps.to+=s.to;
+    ps.gp++;ps.pts+=s.pts;ps.reb+=s.reb;if(ps.oreb!==undefined){ps.oreb+=s.oreb;ps.dreb+=s.dreb}ps.ast+=s.ast;ps.stl+=s.stl;ps.blk+=s.blk;ps.to+=s.to;
     ps.fgm+=s.fgm;ps.fga+=s.fga;ps.tpm+=s.tpm;ps.tpa+=s.tpa;ps.ftm+=s.ftm;ps.fta+=s.fta;ps.hustle+=s.hustle})});
   const [mode,setMode]=useState('totals');
   const cols=[{k:'gp',l:'GP'},{k:'pts',l:'PTS'},{k:'fgm',l:'FGM'},{k:'fga',l:'FGA'},{k:'fgp',l:'FG%'},
     {k:'tpm',l:'3PM'},{k:'tpa',l:'3PA'},{k:'tpp',l:'3P%'},{k:'ftm',l:'FTM'},{k:'fta',l:'FTA'},
-    {k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'to',l:'TO'},{k:'hustle',l:'HP'}];
+    {k:'oreb',l:'OREB'},{k:'dreb',l:'DREB'},{k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'to',l:'TO'},{k:'hustle',l:'HP'}];
   const rows=roster.filter(p=>playerSeasonStats[p.id]?.gp>0).map(p=>{
     const s=playerSeasonStats[p.id],gp=s.gp||1;
     if(mode==='averages')return{name:`#${p.number} ${p.name}`,gp:s.gp,pts:(s.pts/gp).toFixed(1),fgm:(s.fgm/gp).toFixed(1),fga:(s.fga/gp).toFixed(1),
       fgp:s.fga?(s.fgm/s.fga*100).toFixed(0)+'%':'-',tpm:(s.tpm/gp).toFixed(1),tpa:(s.tpa/gp).toFixed(1),tpp:s.tpa?(s.tpm/s.tpa*100).toFixed(0)+'%':'-',
-      ftm:(s.ftm/gp).toFixed(1),fta:(s.fta/gp).toFixed(1),reb:(s.reb/gp).toFixed(1),ast:(s.ast/gp).toFixed(1),stl:(s.stl/gp).toFixed(1),blk:(s.blk/gp).toFixed(1),to:(s.to/gp).toFixed(1),hustle:s.hustle};
+      ftm:(s.ftm/gp).toFixed(1),fta:(s.fta/gp).toFixed(1),oreb:(s.oreb/gp).toFixed(1),dreb:(s.dreb/gp).toFixed(1),reb:(s.reb/gp).toFixed(1),ast:(s.ast/gp).toFixed(1),stl:(s.stl/gp).toFixed(1),blk:(s.blk/gp).toFixed(1),to:(s.to/gp).toFixed(1),hustle:s.hustle};
     return{name:`#${p.number} ${p.name}`,gp:s.gp,pts:s.pts,fgm:s.fgm,fga:s.fga,fgp:s.fga?(s.fgm/s.fga*100).toFixed(0)+'%':'-',
-      tpm:s.tpm,tpa:s.tpa,tpp:s.tpa?(s.tpm/s.tpa*100).toFixed(0)+'%':'-',ftm:s.ftm,fta:s.fta,reb:s.reb,ast:s.ast,stl:s.stl,blk:s.blk,to:s.to,hustle:s.hustle}});
+      tpm:s.tpm,tpa:s.tpa,tpp:s.tpa?(s.tpm/s.tpa*100).toFixed(0)+'%':'-',ftm:s.ftm,fta:s.fta,oreb:s.oreb,dreb:s.dreb,reb:s.reb,ast:s.ast,stl:s.stl,blk:s.blk,to:s.to,hustle:s.hustle}});
   const wins=completed.filter(g=>{const t=calcTeamStats(g);return t.pts>(g.oppScore||0)}).length,losses=completed.length-wins;
   return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}},
@@ -1560,7 +1566,7 @@ function calcLeaderboard(roster,games){
   roster.forEach(p=>{stats[p.id]={gp:0,pts:0,reb:0,ast:0,stl:0,blk:0,to:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,hustle:0,charges:0}});
   games.forEach(g=>{toArr(g.activePlayers).forEach(pid=>{if(!stats[pid])return;
     const s=calcPlayerStats(g,pid),ps=stats[pid];
-    ps.gp++;ps.pts+=s.pts;ps.reb+=s.reb;ps.ast+=s.ast;ps.stl+=s.stl;ps.blk+=s.blk;ps.to+=s.to;
+    ps.gp++;ps.pts+=s.pts;ps.reb+=s.reb;if(ps.oreb!==undefined){ps.oreb+=s.oreb;ps.dreb+=s.dreb}ps.ast+=s.ast;ps.stl+=s.stl;ps.blk+=s.blk;ps.to+=s.to;
     ps.fgm+=s.fgm;ps.fga+=s.fga;ps.tpm+=s.tpm;ps.tpa+=s.tpa;ps.ftm+=s.ftm;ps.fta+=s.fta;ps.hustle+=s.hustle});
     objToArr(g.hustlePlays).forEach(hp=>{if(stats[hp.pid]&&hp.tag==='Took a charge')stats[hp.pid].charges++})});
   const find=(label,icon,fn,fmt)=>{
@@ -1691,11 +1697,11 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
     try{const canvas=await html2canvas(el,{backgroundColor:'#0A0A0A',scale:2});
       const link=document.createElement('a');link.download=`shorewood_vs_${game.opponent}_${game.date}.png`;link.href=canvas.toDataURL();link.click()}catch(e){alert('Export failed: '+e.message)}};
   const exportXLS=()=>{const wb=XLSX.utils.book_new();
-    const boxData=[['Player','#','PTS','FGM','FGA','FG%','3PM','3PA','3P%','FTM','FTA','REB','AST','STL','BLK','TO','PF']];
+    const boxData=[['Player','#','PTS','FGM','FGA','FG%','3PM','3PA','3P%','FTM','FTA','OREB','DREB','REB','AST','STL','BLK','TO','PF']];
     pids.forEach(pid=>{const p=roster.find(r=>r.id===pid);const s=calcPlayerStats(game,pid);
-      boxData.push([p?.name||'?',p?.number||'',s.pts,s.fgm,s.fga,s.fgp+'%',s.tpm,s.tpa,s.tpp+'%',s.ftm,s.fta,s.reb,s.ast,s.stl,s.blk,s.to,s.foul])});
-    boxData.push(['TEAM','',team.pts,team.fgm,team.fga,team.fgp+'%',team.tpm,team.tpa,team.tpp+'%',team.ftm,team.fta,team.reb,team.ast,team.stl,team.blk,team.to,team.foul]);
-    const ws1=XLSX.utils.aoa_to_sheet(boxData);ws1['!cols']=[{wch:18},{wch:4},...Array(15).fill({wch:6})];XLSX.utils.book_append_sheet(wb,ws1,'Box Score');
+      boxData.push([p?.name||'?',p?.number||'',s.pts,s.fgm,s.fga,s.fgp+'%',s.tpm,s.tpa,s.tpp+'%',s.ftm,s.fta,s.oreb,s.dreb,s.reb,s.ast,s.stl,s.blk,s.to,s.foul])});
+    boxData.push(['TEAM','',team.pts,team.fgm,team.fga,team.fgp+'%',team.tpm,team.tpa,team.tpp+'%',team.ftm,team.fta,team.oreb,team.dreb,team.reb,team.ast,team.stl,team.blk,team.to,team.foul]);
+    const ws1=XLSX.utils.aoa_to_sheet(boxData);ws1['!cols']=[{wch:18},{wch:4},...Array(17).fill({wch:6})];XLSX.utils.book_append_sheet(wb,ws1,'Box Score');
     XLSX.writeFile(wb,`Shorewood_vs_${game.opponent}_${game.date}.xlsx`)};
   const leaderItems=[{label:'Points',data:leaders.pts},{label:'Rebounds',data:leaders.reb},{label:'Assists',data:leaders.ast},
     {label:'Steals',data:leaders.stl},{label:'Blocks',data:leaders.blk}].filter(l=>l.data&&l.data.value>0);
@@ -1766,22 +1772,22 @@ function SeasonOverview({roster,games}){
 
   // Player season stats
   const playerSeasonStats={};
-  roster.forEach(p=>{playerSeasonStats[p.id]={gp:0,pts:0,reb:0,ast:0,stl:0,blk:0,to:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,hustle:0}});
+  roster.forEach(p=>{playerSeasonStats[p.id]={gp:0,pts:0,oreb:0,dreb:0,reb:0,ast:0,stl:0,blk:0,to:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,hustle:0}});
   completed.forEach(g=>{toArr(g.activePlayers).forEach(pid=>{if(!playerSeasonStats[pid])return;
     const s=calcPlayerStats(g,pid),ps=playerSeasonStats[pid];
-    ps.gp++;ps.pts+=s.pts;ps.reb+=s.reb;ps.ast+=s.ast;ps.stl+=s.stl;ps.blk+=s.blk;ps.to+=s.to;
+    ps.gp++;ps.pts+=s.pts;ps.reb+=s.reb;if(ps.oreb!==undefined){ps.oreb+=s.oreb;ps.dreb+=s.dreb}ps.ast+=s.ast;ps.stl+=s.stl;ps.blk+=s.blk;ps.to+=s.to;
     ps.fgm+=s.fgm;ps.fga+=s.fga;ps.tpm+=s.tpm;ps.tpa+=s.tpa;ps.ftm+=s.ftm;ps.fta+=s.fta;ps.hustle+=s.hustle})});
   const [mode,setMode]=useState('totals');
   const cols=[{k:'gp',l:'GP'},{k:'pts',l:'PTS'},{k:'fgm',l:'FGM'},{k:'fga',l:'FGA'},{k:'fgp',l:'FG%'},
     {k:'tpm',l:'3PM'},{k:'tpa',l:'3PA'},{k:'tpp',l:'3P%'},{k:'ftm',l:'FTM'},{k:'fta',l:'FTA'},
-    {k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'to',l:'TO'},{k:'hustle',l:'HP'}];
+    {k:'oreb',l:'OREB'},{k:'dreb',l:'DREB'},{k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'to',l:'TO'},{k:'hustle',l:'HP'}];
   const rows=roster.filter(p=>playerSeasonStats[p.id]?.gp>0).map(p=>{
     const s=playerSeasonStats[p.id],gp=s.gp||1;
     if(mode==='averages')return{name:`#${p.number} ${p.name}`,gp:s.gp,pts:(s.pts/gp).toFixed(1),fgm:(s.fgm/gp).toFixed(1),fga:(s.fga/gp).toFixed(1),
       fgp:s.fga?(s.fgm/s.fga*100).toFixed(0)+'%':'-',tpm:(s.tpm/gp).toFixed(1),tpa:(s.tpa/gp).toFixed(1),tpp:s.tpa?(s.tpm/s.tpa*100).toFixed(0)+'%':'-',
-      ftm:(s.ftm/gp).toFixed(1),fta:(s.fta/gp).toFixed(1),reb:(s.reb/gp).toFixed(1),ast:(s.ast/gp).toFixed(1),stl:(s.stl/gp).toFixed(1),blk:(s.blk/gp).toFixed(1),to:(s.to/gp).toFixed(1),hustle:s.hustle};
+      ftm:(s.ftm/gp).toFixed(1),fta:(s.fta/gp).toFixed(1),oreb:(s.oreb/gp).toFixed(1),dreb:(s.dreb/gp).toFixed(1),reb:(s.reb/gp).toFixed(1),ast:(s.ast/gp).toFixed(1),stl:(s.stl/gp).toFixed(1),blk:(s.blk/gp).toFixed(1),to:(s.to/gp).toFixed(1),hustle:s.hustle};
     return{name:`#${p.number} ${p.name}`,gp:s.gp,pts:s.pts,fgm:s.fgm,fga:s.fga,fgp:s.fga?(s.fgm/s.fga*100).toFixed(0)+'%':'-',
-      tpm:s.tpm,tpa:s.tpa,tpp:s.tpa?(s.tpm/s.tpa*100).toFixed(0)+'%':'-',ftm:s.ftm,fta:s.fta,reb:s.reb,ast:s.ast,stl:s.stl,blk:s.blk,to:s.to,hustle:s.hustle}});
+      tpm:s.tpm,tpa:s.tpa,tpp:s.tpa?(s.tpm/s.tpa*100).toFixed(0)+'%':'-',ftm:s.ftm,fta:s.fta,oreb:s.oreb,dreb:s.dreb,reb:s.reb,ast:s.ast,stl:s.stl,blk:s.blk,to:s.to,hustle:s.hustle}});
 
   // Leaderboard
   const categories=calcLeaderboard(roster,completed);

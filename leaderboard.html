@@ -67,7 +67,7 @@ function calcPlayerStats(game,pid){
   const ps=game.playerStats||{},p=ps[pid]||{};
   const ftm=p.ftm||0,fta=(p.ftm||0)+(p.ftx||0);
   const pts=(fgm-tpm)*2+tpm*3+ftm;
-  return {fgm,fga,tpm,tpa,ftm,fta,pts,reb:p.reb||0,ast:p.ast||0,stl:p.stl||0,blk:p.blk||0,to:p.to||0,
+  return {fgm,fga,tpm,tpa,ftm,fta,pts,reb:(p.reb||0)+(p.oreb||0)+(p.dreb||0),ast:p.ast||0,stl:p.stl||0,blk:p.blk||0,to:p.to||0,
     hustle:objToArr(game.hustlePlays).filter(h=>h.pid===pid).length};
 }
 

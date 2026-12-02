@@ -59,7 +59,7 @@ function calcPlayerStats(game,pid){
     fgm=Math.max(tpm,fgm+(adj.m2||0)+(adj.m3||0));fga=Math.max(fgm,fga+(adj.a2||0)+(adj.a3||0))}
   const ps=game.playerStats||{},p=ps[pid]||{};
   const ftm=p.ftm||0,fta=(p.ftm||0)+(p.ftx||0);
-  return {fgm,fga,tpm,tpa,ftm,fta,pts:(fgm-tpm)*2+tpm*3+ftm,reb:p.reb||0,ast:p.ast||0,stl:p.stl||0,blk:p.blk||0,to:p.to||0,
+  return {fgm,fga,tpm,tpa,ftm,fta,pts:(fgm-tpm)*2+tpm*3+ftm,reb:(p.reb||0)+(p.oreb||0)+(p.dreb||0),ast:p.ast||0,stl:p.stl||0,blk:p.blk||0,to:p.to||0,
     hustle:objToArr(game.hustlePlays).filter(h=>h.pid===pid).length};
 }
 function calcTeamStats(game){const pids=toArr(game.activePlayers);let pts=0;pids.forEach(pid=>{pts+=calcPlayerStats(game,pid).pts});return{pts}}
