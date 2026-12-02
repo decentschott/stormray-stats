@@ -6,11 +6,11 @@
 <title>Stormray Stats — How-To Guide</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-:root{--bg:#fff;--text:#1a1a1a;--text2:#666;--blue:#4169E1;--dark:#0a0a0a;--card:#141414;--border:#2a2a2a;--green:#22c55e;--red:#ef4444}
+:root{--bg:#fff;--text:#1a1a1a;--text2:#666;--blue:#004F9E;--dark:#0a0a0a;--card:#141414;--border:#2a2a2a;--green:#22c55e;--red:#ef4444}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);max-width:680px;margin:0 auto;padding:32px 24px 60px}
 h1{font-size:32px;font-weight:800;text-align:center;margin-bottom:4px}
 .subtitle{text-align:center;color:var(--text2);font-size:15px;margin-bottom:40px}
-h2{font-size:22px;font-weight:700;margin:36px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--blue);display:inline-block}
+h2{font-size:22px;font-weight:700;margin:36px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--blue);display:table}
 h3{font-size:16px;font-weight:700;margin:20px 0 8px;color:var(--blue)}
 p,li{font-size:15px;line-height:1.6;color:var(--text)}
 ul,ol{margin:8px 0 16px 24px}
@@ -22,97 +22,41 @@ li{margin-bottom:6px}
 .step-title{font-weight:700;font-size:15px;display:inline}
 .step p{margin-top:8px;font-size:14px;color:var(--text2)}
 
-/* iPad mockup screens */
-.ipad{background:var(--dark);border-radius:16px;padding:0;margin:20px auto;max-width:400px;overflow:hidden;border:3px solid #333;box-shadow:0 8px 30px rgba(0,0,0,.15)}
-.ipad-inner{padding:0}
-.mock-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--border)}
-.mock-logo{font-size:13px;font-weight:800;color:#fff;letter-spacing:1.5px;text-transform:uppercase;display:flex;align-items:center;gap:6px}
-.mock-logo .bolt{color:var(--blue)}
-.mock-live{font-size:10px;color:var(--green);display:flex;align-items:center;gap:4px}
-.mock-live::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green)}
-.mock-nav{display:flex;gap:0;background:var(--card);border-bottom:1px solid var(--border);padding:0 8px}
-.mock-nav span{padding:8px 10px;font-size:10px;font-weight:600;color:#666;letter-spacing:.5px;text-transform:uppercase}
-.mock-nav span.active{color:var(--blue);border-bottom:2px solid var(--blue)}
-.mock-body{padding:16px;min-height:200px}
-.mock-body h4{color:#fff;font-size:16px;margin-bottom:12px}
-.mock-body p{color:#999;font-size:12px}
+/* Screenshots */
+.shot{margin:18px auto;max-width:400px;border-radius:14px;overflow:hidden;border:3px solid #333;box-shadow:0 8px 30px rgba(0,0,0,.15);background:#0a0a0a}
+.shot.wide{max-width:560px}.shot.strip{max-width:100%;border-width:2px;border-radius:10px}
+.shot img{display:block;width:100%;height:auto}
+.cap{text-align:center;font-size:12px;color:var(--text2);margin:-8px 0 18px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.pair .shot{margin:12px 0;max-width:100%}
 
-/* Role picker mockup */
-.role-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;margin:8px 0;text-align:center}
-.role-card .icon{font-size:28px;margin-bottom:4px}
-.role-card .name{color:#fff;font-weight:700;font-size:14px}
-.role-card .desc{color:#999;font-size:11px;margin-top:2px}
-
-/* Offense mockup */
-.mock-scorebar{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;color:#fff}
-.mock-score{font-size:22px;font-weight:800;color:#fff;letter-spacing:1px}
-.mock-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:9px;font-weight:700;text-transform:uppercase;color:#fff}
-.mock-badge.off{background:var(--blue)}
-.mock-badge.def{background:var(--red)}
-.mock-badge.coach{background:var(--green)}
-.mock-quarters{display:flex;gap:4px}
-.mock-quarters span{padding:4px 8px;border-radius:4px;font-size:10px;font-weight:600;color:#999;background:#1c1c1c}
-.mock-quarters span.active{background:var(--blue);color:#fff}
-.mock-players{display:flex;gap:6px;padding:0 14px 8px;flex-wrap:wrap}
-.mock-player-tab{padding:6px 12px;border-radius:6px;font-size:11px;font-weight:600;color:#fff;background:#1c1c1c;border:1px solid var(--border)}
-.mock-player-tab.active{background:var(--blue);border-color:var(--blue)}
-
-/* Court mockup */
-.mock-court{background:#1a2a1a;border:1px solid #2a4a2a;border-radius:8px;height:180px;margin:8px 14px;display:flex;align-items:center;justify-content:center;position:relative}
-.mock-court::after{content:'Tap here to record shots';color:#4a8a4a;font-size:12px;font-weight:600}
-
-/* Stat buttons */
-.mock-btns{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:4px;padding:8px 14px}
-.mock-btn{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 4px;text-align:center}
-.mock-btn .val{color:var(--blue);font-size:14px;font-weight:800}
-.mock-btn .lbl{color:#999;font-size:9px;font-weight:600;text-transform:uppercase;margin-top:1px}
-.mock-bottom{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px 14px 14px}
-.mock-bottom-btn{padding:8px;border-radius:6px;text-align:center;font-size:11px;font-weight:600}
-.mock-bottom-btn.dark{background:var(--card);border:1px solid var(--border);color:#fff}
-.mock-bottom-btn.danger{background:#3a1515;border:1px solid #4a2020;color:var(--red)}
-.mock-bottom-btn.hustle{background:#1a1a00;border:1px solid #3a3a00;color:#f59e0b;grid-column:1}
-
-/* Defense player display */
-.mock-def-player{text-align:center;padding:20px 14px 10px;color:#fff}
-.mock-def-player .num{font-size:48px;font-weight:800;color:var(--blue)}
-.mock-def-player .name{font-size:16px;font-weight:600;margin-top:2px}
-.mock-def-stats{display:flex;justify-content:center;gap:16px;padding:4px 14px 8px}
-.mock-def-stats div{text-align:center}
-.mock-def-stats .val{font-size:16px;font-weight:800;color:var(--blue)}
-.mock-def-stats .lbl{font-size:9px;color:#999;text-transform:uppercase}
-
-/* Callout arrow */
-.callout{position:relative;background:#eef2ff;border:2px solid var(--blue);border-radius:10px;padding:12px 14px;margin:12px 0;font-size:13px;color:var(--text)}
+.callout{position:relative;background:#eef4fb;border:2px solid var(--blue);border-radius:10px;padding:12px 14px;margin:12px 0;font-size:13px;color:var(--text)}
 .callout::before{content:'TIP';display:inline-block;background:var(--blue);color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;margin-right:6px}
-
-/* Key assignment box */
 .assign{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
 .assign-box{background:#f7f8fa;border-radius:10px;padding:16px;text-align:center;border:2px solid #e0e4ea}
-.assign-box.highlight{border-color:var(--blue);background:#eef2ff}
+.assign-box.highlight{border-color:var(--blue);background:#eef4fb}
 .assign-box .label{font-size:12px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
 .assign-box .role{font-size:18px;font-weight:800;margin-bottom:2px}
 .assign-box .desc{font-size:12px;color:var(--text2)}
-
-/* Important box */
 .important{background:#fff8f0;border:2px solid #f59e0b;border-radius:10px;padding:14px;margin:16px 0;font-size:13px}
 .important::before{content:'IMPORTANT';display:inline-block;background:#f59e0b;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;margin-right:6px;margin-bottom:4px}
-
+table.ref{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 16px}
+table.ref td{padding:6px 10px;border:1px solid #ddd;vertical-align:top}
+table.ref td:first-child{font-weight:700;white-space:nowrap;width:34%}
+table.ref tr:nth-child(odd){background:#f0f2f5}
 .divider{border:none;border-top:1px solid #e0e4ea;margin:32px 0}
 .footer{text-align:center;margin-top:40px;font-size:12px;color:#999}
-
-/* Print styles */
 @media print{
-  body{padding:20px;max-width:100%}
-  .step{break-inside:avoid}
-  .ipad{break-inside:avoid;box-shadow:none}
-  h2{break-after:avoid}
-  .assign{break-inside:avoid}
-  .page-break{page-break-before:always}
+  body{padding:0;max-width:100%}
+  .step,.shot,.assign,.callout,.important,table.ref tr,.pair{break-inside:avoid}
+  .shot{box-shadow:none;max-width:300px}.shot.wide{max-width:400px}.pair .shot{max-width:100%}
+  h2,h3{break-after:avoid}
+  h2{margin-top:24px}.divider{margin:18px 0}
+  .step{padding:12px 16px;margin:10px 0}
 }
 </style>
 </head>
 <body>
-
 <div class="logo-header">
   <img src="logo.png" alt="Shorewood" style="height:80px;width:auto">
 </div>
@@ -120,321 +64,288 @@ li{margin-bottom:6px}
 <h1>Stormray Stats</h1>
 <p class="subtitle">Game-Day How-To for Stat Keepers</p>
 
-<!-- ========== SECTION: YOUR JOB ========== -->
 <h2>Your Job</h2>
-<p>Two JV players keep stats during varsity games using two team iPads. One tracks <strong>offense</strong>, the other tracks <strong>defense</strong>. Everything syncs live so Coach can see all the stats in real time on a third device.</p>
+<p>Two JV players keep stats during varsity games on two team iPads. One tracks <strong>offense</strong>, the other tracks <strong>defense</strong>. Everything syncs live, so Coach sees every stat in real time on a third device.</p>
 
 <div class="assign">
   <div class="assign-box highlight">
     <div class="label">iPad 1</div>
     <div class="role">Offense</div>
-    <div class="desc">Shots, free throws, assists, turnovers</div>
+    <div class="desc">Shots, free throws, assists, turnovers, our offensive rebounds, opponent free throw attempts</div>
   </div>
   <div class="assign-box highlight">
     <div class="label">iPad 2</div>
     <div class="role">Defense</div>
-    <div class="desc">Rebounds, steals, blocks, fouls, hustle plays</div>
+    <div class="desc">Rebounds, steals, blocks, fouls, hustle plays, kills, opponent rebounds, opponent score</div>
   </div>
 </div>
+<p>Only one stat keeper tonight? Pick <strong>Both</strong> instead and do it all from one iPad (see &ldquo;Solo: Both&rdquo; below).</p>
 
-<!-- ========== SECTION: BEFORE THE GAME ========== -->
-<h2 class="page-break">Before the Game</h2>
-
-<p>One of you (doesn't matter which) starts the game. You only need to do this on <strong>one iPad</strong> — the other iPad will see it automatically.</p>
-
+<h2>Before the Game</h2>
+<p>Open the app at <strong>decentschott.github.io/stormray-stats</strong>. The top of the screen says <strong>Shorewood Hoops</strong> with a green <strong>Live</strong> dot. One of you starts the game on <strong>one iPad</strong> &mdash; the other iPad will see it automatically.</p>
 <div class="step">
-  <span class="step-num">1</span><span class="step-title">Tap "NEW GAME" at the top</span>
-</div>
-
-<!-- New Game mockup -->
-<div class="ipad">
-  <div class="ipad-inner">
-    <div class="mock-header">
-      <div class="mock-logo"><span class="bolt">&#9889;</span> STORMRAY STATS</div>
-      <div class="mock-live">Live</div>
-    </div>
-    <div class="mock-nav">
-      <span>Roster</span>
-      <span class="active">New Game</span>
-      <span>Games</span>
-      <span>Season</span>
-      <span>Leaders</span>
-      <span>Report</span>
-    </div>
-    <div class="mock-body">
-      <h4>New Game</h4>
-      <p style="color:#999;font-size:11px;margin-bottom:4px">Opponent</p>
-      <div style="background:#1c1c1c;border-radius:6px;padding:10px;color:#fff;font-size:13px;margin-bottom:12px;border:1px solid var(--border)">Lincoln</div>
-      <p style="color:#999;font-size:11px;margin-bottom:4px">Active Players</p>
-      <div style="background:#1c1c1c;border:1px solid var(--blue);border-radius:6px;padding:8px 10px;margin-bottom:4px;display:flex;align-items:center;gap:8px">
-        <span style="color:var(--blue);font-size:14px">&#9745;</span>
-        <span style="color:#fff;font-size:13px;font-weight:600">#14&nbsp; Yuto Allison</span>
-      </div>
-      <div style="background:#1c1c1c;border:1px solid var(--blue);border-radius:6px;padding:8px 10px;margin-bottom:12px;display:flex;align-items:center;gap:8px">
-        <span style="color:var(--blue);font-size:14px">&#9745;</span>
-        <span style="color:#fff;font-size:13px;font-weight:600">#5&nbsp; Tommy Moles</span>
-      </div>
-      <div style="background:var(--blue);border-radius:8px;padding:12px;text-align:center;color:#fff;font-weight:700;font-size:14px">Start Game</div>
-    </div>
-  </div>
-</div>
-
-<div class="step">
-  <span class="step-num">2</span><span class="step-title">Type the opponent's team name</span>
+  <span class="step-num">1</span><span class="step-title">Tap &ldquo;NEW GAME&rdquo; at the top</span>
 </div>
 <div class="step">
-  <span class="step-num">3</span><span class="step-title">Check the players who are active for this game</span>
+  <span class="step-num">2</span><span class="step-title">Pick the opponent from the list</span>
+  <p>Not on the list? Choose <strong>Other (type manually)</strong> and type the team name in the box that appears.</p>
 </div>
 <div class="step">
-  <span class="step-num">4</span><span class="step-title">Tap "Start Game"</span>
+  <span class="step-num">3</span><span class="step-title">Check who is playing</span>
+  <p>Every player on the roster starts out checked. Tap a name to <strong>uncheck</strong> anyone who is not suited up tonight.</p>
 </div>
-
+<div class="step">
+  <span class="step-num">4</span><span class="step-title">Tap &ldquo;Start Game&rdquo;</span>
+</div>
+<div class="shot "><img src="howto-img/new-game.png" alt="New Game screen"></div>
 <hr class="divider">
 
-<!-- ========== SECTION: PICK YOUR ROLE ========== -->
 <h2>Pick Your Role</h2>
-
-<p>After starting (or joining) a game, you'll see the role picker. Each of you taps <strong>your assigned role</strong>.</p>
-
-<div class="ipad">
-  <div class="ipad-inner">
-    <div class="mock-header">
-      <div class="mock-logo"><span class="bolt">&#9889;</span> STORMRAY STATS</div>
-      <div class="mock-live">Live</div>
-    </div>
-    <div class="mock-body" style="text-align:center;padding:20px 24px">
-      <p style="color:#999;font-size:12px">vs Lincoln</p>
-      <h4 style="font-size:18px;margin-bottom:14px">Pick Your Role</h4>
-      <div class="role-card">
-        <div class="icon">&#127936;</div>
-        <div class="name">Offense</div>
-        <div class="desc">Shot chart, free throws, assists, turnovers</div>
-      </div>
-      <div class="role-card">
-        <div class="icon">&#128737;</div>
-        <div class="name">Defense</div>
-        <div class="desc">Rebounds, steals, blocks, fouls, hustle plays</div>
-      </div>
-      <div class="role-card">
-        <div class="icon">&#128203;</div>
-        <div class="name">Coach</div>
-        <div class="desc">Full box score, shot chart, hustle feed (read-only)</div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="callout">If you're on the <strong>other iPad</strong> and the game is already started, you'll see a green "Join" banner at the top of the screen. Tap <strong>Join</strong>, then pick your role.</div>
-
+<p>After starting (or joining) a game you get the role picker. Each of you taps <strong>your assigned role</strong>.</p>
+<div class="shot "><img src="howto-img/pick-role.png" alt="Pick Your Role screen"></div>
+<table class="ref">
+  <tr><td>Offense</td><td>Shot chart, free throws, assists, turnovers</td></tr>
+  <tr><td>Defense</td><td>Rebounds, steals, blocks, fouls, hustle plays</td></tr>
+  <tr><td>Both</td><td>Offense + Defense on one iPad, for a solo stat keeper</td></tr>
+  <tr><td>Coach</td><td>Live box score, shot chart, hustle feed and game goals</td></tr>
+</table>
+<div class="callout">On the <strong>other iPad</strong>, a blue &ldquo;Game in progress&rdquo; banner shows at the top once the game is started. Tap <strong>Join</strong>, then pick your role. If a role says &ldquo;In use by another device,&rdquo; your partner already has it &mdash; pick yours.</div>
+<div class="shot strip"><img src="howto-img/join.png" alt="Join banner"></div>
 <hr class="divider">
 
-<!-- ========== SECTION: OFFENSE iPAD ========== -->
-<h2 class="page-break">iPad 1: Offense</h2>
+<h2>The Top Bar</h2>
+<p>Every role has the same bar at the top of the screen.</p>
+<div class="shot strip"><img src="howto-img/game-bar.png" alt="Game bar"></div>
+<table class="ref">
+  <tr><td>Left number</td><td>Our score. It adds up by itself from the shots and free throws you record.</td></tr>
+  <tr><td>&minus; / + and right number</td><td>The opponent&rsquo;s score. The <strong>Defense iPad</strong> taps <strong>+</strong> once per point (twice for a 2, three times for a 3). Tap <strong>&minus;</strong> to fix a mistake.</td></tr>
+  <tr><td>Q1 Q2 Q3 Q4 OT</td><td>The current quarter. Tap the new one when a quarter starts. Changing it on one iPad changes it on all of them.</td></tr>
+  <tr><td>SNAPSHOT</td><td>A quick look at the game goals and how tonight compares to last game and the season average.</td></tr>
+  <tr><td>Leave</td><td>Takes this iPad out of the game. Only tap it if you need to switch roles.</td></tr>
+</table>
+<div class="important">Only <strong>one</strong> iPad keeps the opponent&rsquo;s score. If you both tap +, the score counts double.</div>
+<hr class="divider">
 
-<p>You're tracking every shot, free throw, assist, and turnover.</p>
-
-<div class="ipad">
-  <div class="ipad-inner">
-    <div class="mock-header">
-      <div class="mock-logo"><span class="bolt">&#9889;</span> STORMRAY STATS</div>
-      <div style="display:flex;align-items:center;gap:8px"><div class="mock-live">Live</div></div>
-    </div>
-    <div class="mock-scorebar">
-      <div>
-        <span style="font-size:11px;color:#999">vs Lincoln</span>
-        <span class="mock-badge off">OFFENSE</span><br>
-        <span class="mock-score">12 — 8</span>
-      </div>
-      <div class="mock-quarters">
-        <span>Q1</span><span class="active">Q2</span><span>Q3</span><span>Q4</span><span>OT</span>
-      </div>
-    </div>
-    <div class="mock-players">
-      <div class="mock-player-tab active">#14 Yuto 4</div>
-      <div class="mock-player-tab">#5 Tommy 2</div>
-      <div class="mock-player-tab">#23 Marcus 6</div>
-    </div>
-    <div class="mock-court"></div>
-    <div style="text-align:center;padding:4px;color:#999;font-size:11px">#14 Yuto Allison &nbsp;<span style="color:var(--blue);font-weight:700">4pts 1ast 0to</span></div>
-    <div class="mock-btns">
-      <div class="mock-btn"><div class="val">2</div><div class="lbl">FT &#10003;</div></div>
-      <div class="mock-btn"><div class="val">0</div><div class="lbl">FT X</div></div>
-      <div class="mock-btn"><div class="val">1</div><div class="lbl">AST</div></div>
-      <div class="mock-btn"><div class="val">0</div><div class="lbl">TO</div></div>
-    </div>
-    <div class="mock-bottom">
-      <div class="mock-bottom-btn dark">&#8617; UNDO</div>
-      <div class="mock-bottom-btn dark" style="grid-column:2">&#128202; Box Score</div>
-    </div>
-  </div>
-</div>
-
+<h2>iPad 1: Offense</h2>
+<p>You track every shot, free throw, assist and turnover &mdash; plus two team counts.</p>
+<div class="shot "><img src="howto-img/offense.png" alt="Offense view"></div>
 <h3>How to Record Stats</h3>
-
 <div class="step">
   <span class="step-num">1</span><span class="step-title">Select the player</span>
-  <p>Tap the player's name tab at the top. The selected player is highlighted blue.</p>
+  <p>Tap the player&rsquo;s name at the top. The selected player is outlined in blue. The number next to each name is that player&rsquo;s points.</p>
 </div>
 <div class="step">
   <span class="step-num">2</span><span class="step-title">Record a shot</span>
-  <p><strong>Tap on the court</strong> where the shot was taken. A popup will ask: <strong>Made</strong> or <strong>Missed</strong>? Tap one. The app automatically knows if it's a 2 or a 3 based on where you tapped.</p>
+  <p><strong>Tap the court</strong> where the shot was taken, then tap <strong>Made &#10003;</strong> or <strong>Miss &#10007;</strong>. The app knows whether it was a 2 or a 3 from where you tapped. The court only shows the selected player&rsquo;s shots.</p>
 </div>
+<div class="shot wide"><img src="howto-img/shot-popup.png" alt="Made or Miss popup"></div>
 <div class="step">
   <span class="step-num">3</span><span class="step-title">Record free throws</span>
-  <p>Tap <strong>FT &#10003;</strong> for a make, <strong>FT X</strong> for a miss.</p>
+  <p>Tap <strong>FT &#10003;</strong> for a make, <strong>FT &#10007;</strong> for a miss.</p>
 </div>
 <div class="step">
   <span class="step-num">4</span><span class="step-title">Record assists &amp; turnovers</span>
   <p>Tap <strong>AST</strong> when the selected player gets an assist. Tap <strong>TO</strong> for a turnover.</p>
 </div>
 <div class="step">
-  <span class="step-num">5</span><span class="step-title">Change quarters</span>
-  <p>Tap <strong>Q1, Q2, Q3, Q4</strong> (or <strong>OT</strong>) at the top right to switch quarters.</p>
+  <span class="step-num">5</span><span class="step-title">Count the two team stats</span>
+  <p>Tap <strong>OREB</strong> every time <strong>we</strong> get an offensive rebound. Tap <strong>OPP FTA</strong> every time the <strong>other team</strong> shoots a free throw. These are team counts &mdash; you do not need to select a player.</p>
 </div>
-
-<div class="callout">Made a mistake? Tap <strong>UNDO</strong> to remove the last recorded stat.</div>
-
+<div class="callout">Made a mistake? <strong>UNDO</strong> removes the last shot or player stat you recorded on this iPad. It does <strong>not</strong> undo OREB or OPP FTA &mdash; if you over-tap one of those, tell Coach.</div>
 <hr class="divider">
 
-<!-- ========== SECTION: DEFENSE iPAD ========== -->
 <h2>iPad 2: Defense</h2>
-
-<p>You're tracking rebounds, steals, blocks, fouls, and hustle plays.</p>
-
-<div class="ipad">
-  <div class="ipad-inner">
-    <div class="mock-header">
-      <div class="mock-logo"><span class="bolt">&#9889;</span> STORMRAY STATS</div>
-      <div style="display:flex;align-items:center;gap:8px"><div class="mock-live">Live</div></div>
-    </div>
-    <div class="mock-scorebar">
-      <div>
-        <span style="font-size:11px;color:#999">vs Lincoln</span>
-        <span class="mock-badge def">DEFENSE</span><br>
-        <span class="mock-score">12 — 8</span>
-      </div>
-      <div class="mock-quarters">
-        <span>Q1</span><span class="active">Q2</span><span>Q3</span><span>Q4</span><span>OT</span>
-      </div>
-    </div>
-    <div class="mock-players">
-      <div class="mock-player-tab active">#14 Yuto 3r 1s</div>
-      <div class="mock-player-tab">#5 Tommy 1r 0s</div>
-      <div class="mock-player-tab">#23 Marcus 2r 2s</div>
-    </div>
-    <div class="mock-def-player">
-      <div class="num">14</div>
-      <div class="name">Yuto Allison</div>
-    </div>
-    <div class="mock-def-stats">
-      <div><div class="val">3</div><div class="lbl">REB</div></div>
-      <div><div class="val">1</div><div class="lbl">STL</div></div>
-      <div><div class="val">0</div><div class="lbl">BLK</div></div>
-      <div><div class="val">1</div><div class="lbl">PF</div></div>
-    </div>
-    <div class="mock-btns">
-      <div class="mock-btn"><div class="val">3</div><div class="lbl">REB</div></div>
-      <div class="mock-btn"><div class="val">1</div><div class="lbl">STL</div></div>
-      <div class="mock-btn"><div class="val">0</div><div class="lbl">BLK</div></div>
-      <div class="mock-btn"><div class="val">1</div><div class="lbl">FOUL</div></div>
-    </div>
-    <div class="mock-bottom">
-      <div class="mock-bottom-btn hustle">&#9889; HUSTLE PLAY</div>
-      <div class="mock-bottom-btn dark">&#8617; UNDO</div>
-    </div>
-  </div>
-</div>
-
+<p>You track rebounds, steals, blocks, fouls and hustle plays &mdash; plus the opponent&rsquo;s score and three team counts.</p>
+<div class="shot "><img src="howto-img/defense.png" alt="Defense view"></div>
 <h3>How to Record Stats</h3>
-
 <div class="step">
   <span class="step-num">1</span><span class="step-title">Select the player</span>
-  <p>Tap the player's name tab at the top.</p>
+  <p>Tap the player&rsquo;s name at the top. Their number, name and totals show in the middle of the screen.</p>
 </div>
 <div class="step">
   <span class="step-num">2</span><span class="step-title">Tap the stat button</span>
-  <p>When something happens, tap the right button: <strong>REB</strong> (rebound), <strong>STL</strong> (steal), <strong>BLK</strong> (block), or <strong>FOUL</strong> (personal foul).</p>
+  <p><strong>REB</strong> (any rebound by that player, offensive or defensive), <strong>STL</strong> (steal), <strong>BLK</strong> (block), or <strong>FOUL</strong> (personal foul).</p>
 </div>
 <div class="step">
   <span class="step-num">3</span><span class="step-title">Hustle plays</span>
-  <p>Tap <strong>&#9889; HUSTLE PLAY</strong> for charges taken, deflections, loose balls, or any other hustle plays. Pick the type from the popup.</p>
+  <p>Tap <strong>&#9889; HUSTLE PLAY</strong>, pick the type, add a short note if you want, and tap <strong>Save</strong>. Types: dove for loose ball, took a charge, deflection, box out, hustle back on D, saved possession, 50/50 ball, screen &amp; recover.</p>
 </div>
-
-<div class="callout">Made a mistake? Tap <strong>UNDO</strong> to remove the last recorded stat.</div>
-
+<div class="shot wide"><img src="howto-img/hustle.png" alt="Hustle Play popup"></div>
+<div class="step">
+  <span class="step-num">4</span><span class="step-title">Count the team stats</span>
+  <p><strong>OPP OREB</strong> &mdash; the other team gets an offensive rebound. <strong>OPP DREB</strong> &mdash; the other team gets a defensive rebound. <strong>KILLS</strong> &mdash; we get three stops in a row (3 straight stops = 1 kill).</p>
+</div>
+<div class="step">
+  <span class="step-num">5</span><span class="step-title">Keep the opponent&rsquo;s score</span>
+  <p>Use the <strong>+</strong> next to their score in the top bar every time they score.</p>
+</div>
+<div class="important">Leave the <strong>OREB</strong> button on the Defense iPad alone. The Offense iPad counts our offensive rebounds, and both buttons add to the same number.</div>
+<div class="callout">Made a mistake? <strong>UNDO</strong> removes the last player stat or hustle play you recorded on this iPad. It does <strong>not</strong> undo OPP OREB, OPP DREB or KILLS &mdash; tell Coach if one of those is off.</div>
 <hr class="divider">
 
-<!-- ========== SECTION: DURING THE GAME ========== -->
-<h2 class="page-break">During the Game</h2>
+<h2>Solo: Both</h2>
+<p>If you are the only stat keeper, pick <strong>Both</strong>. You get the same buttons on one iPad, split into two tabs under the player names: <strong>OFFENSE</strong> (court, FT, AST, TO, OREB, OPP FTA) and <strong>DEFENSE</strong> (REB, STL, BLK, FOUL, hustle plays, OPP OREB, OPP DREB, KILLS). Tap the tab that matches what just happened, then record it. The number next to each name shows points and rebounds.</p>
+<div class="shot "><img src="howto-img/both.png" alt="Both view"></div>
+<hr class="divider">
+
+<h2>Checking the Game</h2>
+<p>Three buttons let you (or Coach, looking over your shoulder) check stats without leaving your screen.</p>
+<table class="ref">
+  <tr><td>&#128205; Shots</td><td>The live shot chart for the whole team. Switch between <strong>DOTS</strong> (every shot), <strong>ZONES</strong> (shooting % by area) and <strong>HEAT</strong> (where we shoot the most).</td></tr>
+  <tr><td>&#128202; Box</td><td>The live box score for every player.</td></tr>
+  <tr><td>SNAPSHOT</td><td>The game goals, plus tonight&rsquo;s numbers next to last game and the season average.</td></tr>
+</table>
+<div class="pair">
+<div class="shot "><img src="howto-img/shot-zones.png" alt="Live shot chart, zones"></div>
+<div class="shot "><img src="howto-img/snapshot.png" alt="Snapshot"></div>
+</div>
+<div class="shot wide"><img src="howto-img/box.png" alt="Live box score"></div>
+<h3>View by quarter or half</h3>
+<p>The Shots and Box popups have a <strong>VIEW</strong> row at the top: <strong>ALL</strong>, <strong>1ST HALF</strong>, <strong>2ND HALF</strong>, <strong>Q1</strong>, <strong>Q2</strong>, <strong>Q3</strong>, <strong>Q4</strong> (and <strong>OT</strong> if the game goes to overtime). Tap one to see only that part of the game. Tap <strong>ALL</strong> to go back to the whole game.</p>
+<div class="callout">The VIEW buttons only change what you are <strong>looking at</strong>. The quarter buttons in the top bar change what quarter the game is <strong>in</strong>. Don&rsquo;t mix them up.</div>
+<p>Tap <strong>Close</strong> (or the <strong>&#10005;</strong> on the Snapshot) to get back to recording.</p>
+<hr class="divider">
+
+<h2>Coach View</h2>
+<p>Coach picks the <strong>Coach</strong> role on a third device. It updates live and shows team shooting, stat leaders, the box score, the shot chart, the hustle feed and the game goals.</p>
+<div class="shot wide"><img src="howto-img/coach-top.png" alt="Coach view"></div>
+<p>On the shot chart, tap <strong>All Players</strong> to show only certain players&rsquo; shots.</p>
+<h3>Halftime: view by quarter or half</h3>
+<p>The <strong>VIEW</strong> row under the top bar filters the whole Coach screen. Tap <strong>1ST HALF</strong> at halftime (or any quarter) and the team numbers, stat leaders, box score, shot chart and hustle plays all switch to just that stretch. Tap <strong>ALL</strong> for the full game. The score in the top bar and the Game Goals always show the full game.</p>
+<div class="shot wide"><img src="howto-img/halftime-coach.png" alt="Coach view filtered to the 1st half"></div>
+<h3>Game Goals</h3>
+<div class="shot wide"><img src="howto-img/coach-goals.png" alt="Game goals"></div>
+<table class="ref">
+  <tr><td>Turnovers</td><td>11 or fewer</td></tr>
+  <tr><td>FT Attempts</td><td>24 or more</td></tr>
+  <tr><td>Opp FT Att</td><td>15 or fewer</td></tr>
+  <tr><td>Kills</td><td>5 or more (3 straight stops = 1)</td></tr>
+  <tr><td>OREB %</td><td>38% or better</td></tr>
+  <tr><td>Opp OREB</td><td>9 or fewer</td></tr>
+  <tr><td>Energy</td><td>Coach rates the game 0&ndash;3</td></tr>
+</table>
+<p>Green means the goal is being met, red means it is not. Coach can use the <strong>&minus; / +</strong> buttons to fix <strong>Opp FT Att</strong>, <strong>Kills</strong> and <strong>Opp OREB</strong>, and to set the <strong>Energy</strong> rating.</p>
+<hr class="divider">
+
+<h2>During the Game</h2>
 
 <h3>Stay on your role</h3>
-<p>Stay focused on your job — offense or defense. Don't worry about the other side; your partner has it. Everything syncs automatically.</p>
+<p>Stay focused on your job &mdash; offense or defense. Don&rsquo;t worry about the other side; your partner has it. Everything syncs automatically.</p>
 
 <h3>Switch players fast</h3>
-<p>When a different player makes a play, <strong>tap their name tab first</strong>, then record the stat. This is the most important habit to build.</p>
+<p>When a different player makes a play, <strong>tap their name first</strong>, then record the stat. This is the most important habit to build.</p>
 
 <h3>Change quarters</h3>
-<p>When a new quarter starts, tap the correct quarter button (<strong>Q1, Q2, Q3, Q4</strong>) at the top right. Both iPads have this.</p>
+<p>When a new quarter starts, tap the correct quarter button (<strong>Q1, Q2, Q3, Q4</strong> or <strong>OT</strong>) at the top right. One of you doing it is enough.</p>
+
+<h3>If something goes wrong</h3>
+<ul>
+  <li><strong>The app closed or the screen reloaded:</strong> open it again. It puts you right back in the game in your role.</li>
+  <li><strong>You tapped Leave by accident:</strong> tap <strong>Join</strong> on the blue banner and pick your role again.</li>
+  <li><strong>The top says &ldquo;Offline&rdquo; in red:</strong> keep recording and keep the app open. Your stats sync when the connection comes back.</li>
+</ul>
+
+<div class="important">Stats are saved to the quarter that is lit up in the top bar. If you forget to change the quarter, the halftime numbers will be wrong.</div>
 
 <div class="important">
-If you're not sure about a play, skip it. It's better to miss one stat than to record wrong ones. Coach would rather have accurate data.
+If you&rsquo;re not sure about a play, skip it. It&rsquo;s better to miss one stat than to record a wrong one. Coach would rather have accurate data.
 </div>
 
 <hr class="divider">
 
-<!-- ========== SECTION: WHEN THE GAME IS OVER ========== -->
 <h2>When the Game Is Over</h2>
-
 <div class="step">
-  <span class="step-num">1</span><span class="step-title">Enter the opponent's score</span>
-  <p>The <strong>Coach view</strong> has an "Opp Score" button at the bottom. Coach (or one of you) taps it and enters the opponent's score for each quarter.</p>
+  <span class="step-num">1</span><span class="step-title">Check the opponent&rsquo;s score</span>
+  <p>Make sure the score in the top bar matches the scoreboard. Fix it with <strong>&minus; / +</strong> before you end the game.</p>
 </div>
 <div class="step">
-  <span class="step-num">2</span><span class="step-title">Tap "End Game"</span>
-  <p>Either iPad can end the game. Tap the red <strong>End Game</strong> button at the bottom of your screen. Confirm when it asks.</p>
+  <span class="step-num">2</span><span class="step-title">Tap &ldquo;&#127937; End&rdquo;</span>
+  <p>It is the red button at the bottom right (Coach&rsquo;s says <strong>End Game</strong>). Tap <strong>OK</strong> when it asks &ldquo;End this game?&rdquo; Only <strong>one</strong> iPad needs to do this &mdash; it ends the game for everyone.</p>
 </div>
 <div class="step">
-  <span class="step-num">3</span><span class="step-title">Check the Report</span>
-  <p>After ending, tap the <strong>REPORT</strong> tab at the top. You'll see the full game summary with stat leaders, team highlights, and hustle plays.</p>
+  <span class="step-num">3</span><span class="step-title">Look at the Snapshot</span>
+  <p>A final Snapshot pops up on every device. Tap the <strong>&#10005;</strong> to close it.</p>
 </div>
 <div class="step">
-  <span class="step-num">4</span><span class="step-title">That's it!</span>
-  <p>Stats are saved automatically. Close the app — everything is stored in the cloud and won't be lost.</p>
+  <span class="step-num">4</span><span class="step-title">See the report</span>
+  <p>The post-game report opens next: final score, stat leaders, hustle plays, the team highlight and the game goals.</p>
 </div>
-
+<div class="step">
+  <span class="step-num">5</span><span class="step-title">That&rsquo;s it!</span>
+  <p>Stats save automatically. Hand the iPads back to Coach.</p>
+</div>
+<div class="shot wide"><img src="howto-img/post-game.png" alt="Post-game report"></div>
 <hr class="divider">
 
-<!-- ========== SECTION: QUICK REFERENCE ========== -->
+<h2>After the Game (Coaches)</h2>
+<p>Everything from the game stays in the app under two tabs.</p>
+
+<h3>Post-game report buttons</h3>
+<table class="ref">
+  <tr><td>&#128202; SNAPSHOT</td><td>Reopens the final Snapshot.</td></tr>
+  <tr><td>&#128248; Save as Image</td><td>Downloads the report as a picture to share.</td></tr>
+  <tr><td>&#128202; Download XLS</td><td>Downloads a spreadsheet with the box score, every shot and every hustle play.</td></tr>
+  <tr><td>&#128203; Reconcile</td><td>Checks the app&rsquo;s stats against a photo of the official scorebook (see below).</td></tr>
+</table>
+<h3>GAMES tab</h3>
+<p>Every game, newest first, with the score and W or L. Tap a finished game to open its post-game report, or <strong>SNAP</strong> for its Snapshot.</p>
+<div class="shot wide"><img src="howto-img/games.png" alt="Game History"></div>
+<div class="important">The red <strong>trash can</strong> deletes a game <strong>permanently</strong> &mdash; stats, shots and all. Stat keepers: don&rsquo;t touch it.</div>
+<h3>REPORTS tab</h3>
+<p><strong>Game Reports</strong> lists every game. Tap one for the full report: shot chart (dots, zones or heat, filtered by player), box score, stat leaders, hustle plays, team highlight and game goals, with <strong>Image</strong> and <strong>XLS</strong> download buttons (this XLS has the box score only).</p>
+<p>Use the <strong>VIEW</strong> row under the score to see the report by half or by quarter. It changes the shot chart, box score, stat leaders and hustle plays; the team highlight and game goals stay full-game.</p>
+<div class="shot wide"><img src="howto-img/game-report.png" alt="Full game report"></div>
+<p>Games scored before quarter tracking was added only know the quarter for shots and hustle plays. When you filter one of those, an orange note appears and the other stats show 0.</p>
+<div class="shot strip"><img src="howto-img/old-note.png" alt="Note on games scored before quarter tracking"></div>
+<p><strong>Season Overview</strong> shows the season record, a shot chart of every shot this season (with the same <strong>VIEW</strong> row, so you can see how we shoot in first halves or fourth quarters), player stats (tap <strong>Totals</strong> or <strong>Avg</strong>) and the season leaders in 12 categories.</p>
+<div class="shot wide"><img src="howto-img/season.png" alt="Season Overview"></div>
+<h3>Scorebook check (Reconcile)</h3>
+<p>From a game&rsquo;s post-game report (after ending the game, or by tapping the game in the <strong>GAMES</strong> tab), tap <strong>&#128203; Reconcile</strong>, then <strong>Capture Scorebook Photo</strong> and take a picture of the official book. The app reads the book and lines it up against its own numbers, player by player: an <strong>APP</strong> row and a <strong>BOOK</strong> row, green where they match, yellow where they are off by one, red where they are further apart.</p>
+<div class="shot wide"><img src="howto-img/reconcile.png" alt="Scorebook Reconciliation"></div>
+<p>Tap a colored cell to pick which number to keep, then tap <strong>Apply Fixes</strong>. Free throws made, rebounds, assists, steals, blocks, turnovers and fouls can be corrected this way. Field goals, threes and points come from the shot chart and are shown for comparison only.</p>
+<h3>&#9881;&#65039; Settings tab</h3>
+<p>Reconcile needs an Anthropic API key. Paste it in under the <strong>&#9881;&#65039;</strong> tab and tap <strong>Save Key</strong>. The key is stored on that device only, so set it on whichever device Coach uses for Reconcile.</p>
+<div class="shot wide"><img src="howto-img/settings.png" alt="Settings"></div>
+<h3>ROSTER tab</h3>
+<p>Tap <strong>+ Add Player</strong> to add a name, jersey number and position. <strong>Edit</strong> changes a player; the red <strong>&#10005;</strong> removes one. Set this up before the first game.</p>
+<hr class="divider">
+
 <h2>Quick Reference</h2>
 
-<h3>Offense iPad Buttons</h3>
-<table style="width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 16px">
-  <tr style="background:#f0f2f5"><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">Tap on court</td><td style="padding:6px 10px;border:1px solid #ddd">Record a shot (made or missed)</td></tr>
-  <tr><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">FT &#10003;</td><td style="padding:6px 10px;border:1px solid #ddd">Free throw made</td></tr>
-  <tr style="background:#f0f2f5"><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">FT X</td><td style="padding:6px 10px;border:1px solid #ddd">Free throw missed</td></tr>
-  <tr><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">AST</td><td style="padding:6px 10px;border:1px solid #ddd">Assist</td></tr>
-  <tr style="background:#f0f2f5"><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">TO</td><td style="padding:6px 10px;border:1px solid #ddd">Turnover</td></tr>
+<h3>Offense iPad</h3>
+<table class="ref">
+  <tr><td>Tap on court</td><td>Record a shot, then Made &#10003; or Miss &#10007;</td></tr>
+  <tr><td>FT &#10003;</td><td>Free throw made</td></tr>
+  <tr><td>FT &#10007;</td><td>Free throw missed</td></tr>
+  <tr><td>AST</td><td>Assist</td></tr>
+  <tr><td>TO</td><td>Turnover</td></tr>
+  <tr><td>OREB</td><td>We got an offensive rebound (team count)</td></tr>
+  <tr><td>OPP FTA</td><td>Other team shot a free throw (team count)</td></tr>
 </table>
-
-<h3>Defense iPad Buttons</h3>
-<table style="width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 16px">
-  <tr style="background:#f0f2f5"><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">REB</td><td style="padding:6px 10px;border:1px solid #ddd">Rebound</td></tr>
-  <tr><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">STL</td><td style="padding:6px 10px;border:1px solid #ddd">Steal</td></tr>
-  <tr style="background:#f0f2f5"><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">BLK</td><td style="padding:6px 10px;border:1px solid #ddd">Block</td></tr>
-  <tr><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">FOUL</td><td style="padding:6px 10px;border:1px solid #ddd">Personal foul</td></tr>
-  <tr style="background:#f0f2f5"><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">&#9889; HUSTLE PLAY</td><td style="padding:6px 10px;border:1px solid #ddd">Charges, deflections, loose balls, dives</td></tr>
+<h3>Defense iPad</h3>
+<table class="ref">
+  <tr><td>REB</td><td>Rebound by the selected player</td></tr>
+  <tr><td>STL</td><td>Steal</td></tr>
+  <tr><td>BLK</td><td>Block</td></tr>
+  <tr><td>FOUL</td><td>Personal foul</td></tr>
+  <tr><td>&#9889; HUSTLE PLAY</td><td>Charge, deflection, loose ball, box out and more</td></tr>
+  <tr><td>OPP OREB</td><td>Other team got an offensive rebound</td></tr>
+  <tr><td>OPP DREB</td><td>Other team got a defensive rebound</td></tr>
+  <tr><td>KILLS</td><td>Three stops in a row</td></tr>
+  <tr><td>+ next to their score</td><td>Opponent scored (one tap per point)</td></tr>
 </table>
-
 <h3>Both iPads</h3>
-<table style="width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 16px">
-  <tr style="background:#f0f2f5"><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">UNDO</td><td style="padding:6px 10px;border:1px solid #ddd">Remove the last stat you recorded</td></tr>
-  <tr><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">Box Score</td><td style="padding:6px 10px;border:1px solid #ddd">View the full live box score</td></tr>
-  <tr style="background:#f0f2f5"><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">End Game</td><td style="padding:6px 10px;border:1px solid #ddd">Finish and save the game</td></tr>
-  <tr><td style="padding:6px 10px;font-weight:700;border:1px solid #ddd">Q1–Q4 / OT</td><td style="padding:6px 10px;border:1px solid #ddd">Switch to the current quarter</td></tr>
+<table class="ref">
+  <tr><td>&#8617; UNDO</td><td>Remove the last player stat, shot or hustle play you recorded</td></tr>
+  <tr><td>&#128205; Shots</td><td>Live team shot chart</td></tr>
+  <tr><td>&#128202; Box</td><td>Live box score</td></tr>
+  <tr><td>SNAPSHOT</td><td>Game goals and comparison to last game / season</td></tr>
+  <tr><td>VIEW row</td><td>In Shots and Box: show one half or one quarter</td></tr>
+  <tr><td>Q1&ndash;Q4 / OT</td><td>Switch to the current quarter</td></tr>
+  <tr><td>&#127937; End</td><td>Finish and save the game</td></tr>
 </table>
-
 <div class="important">
-<strong>The #1 rule:</strong> Always tap the <strong>player's name</strong> before recording their stat. If you forget, the stat goes to the wrong player.
+<strong>The #1 rule:</strong> Always tap the <strong>player&rsquo;s name</strong> before recording their stat. If you forget, the stat goes to the wrong player.
 </div>
 
 <div class="footer">

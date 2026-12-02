@@ -126,6 +126,12 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .goal-hit{color:var(--green)}.goal-miss{color:var(--red)}
 .pulse-dot{width:10px;height:10px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.period-toggle{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 10px}
+.period-toggle .pt-label{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:0.14em;color:var(--text2);margin-right:4px}
+.period-toggle button{padding:6px 10px;font-size:11px;font-family:'Archivo',sans-serif;font-weight:700;letter-spacing:0.08em;border-radius:16px;border:1px solid var(--border);background:var(--card2);color:var(--text2);white-space:nowrap}
+.period-toggle button.active{background:var(--blue);border-color:var(--blue);color:#fff}
+.period-toggle .pt-gap{width:6px}
+.period-note{font-size:11px;color:var(--orange);background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);border-radius:6px;padding:6px 10px;margin:0 0 10px}
 .coach-section{margin-bottom:20px}
 .coach-section h3{font-family:'Archivo',sans-serif;font-size:12px;color:var(--blue);text-transform:uppercase;letter-spacing:0.22em;font-weight:700;margin-bottom:10px}
 
@@ -200,32 +206,68 @@ const toArr=v=>Array.isArray(v)?v:(v?Object.values(v):[]);
 const objToArr=o=>o?Object.values(o):[];
 const HUSTLE_TAGS=['Dove for loose ball','Took a charge','Deflection','Box out','Hustle back on D','Saved possession','50/50 ball','Screen & recover'];
 
+// === PERIOD FILTER (quarter / half) ===
+// Shots and hustle plays carry a quarter. Counted stats (FT, REB, AST, STL, BLK, TO, PF) are also
+// logged per quarter under games/{id}/playerStatsQ/q{n}/{pid}; playerStats stays the full-game total.
+const PERIODS=[{k:'all',l:'ALL',qs:null},{k:'h1',l:'1ST HALF',qs:[1,2]},{k:'h2',l:'2ND HALF',qs:[3,4]},
+  {k:'q1',l:'Q1',qs:[1]},{k:'q2',l:'Q2',qs:[2]},{k:'q3',l:'Q3',qs:[3]},{k:'q4',l:'Q4',qs:[4]},{k:'ot',l:'OT',qs:[5]}];
+const periodQs=k=>(PERIODS.find(p=>p.k===k)||PERIODS[0]).qs;
+const inQs=(q,qs)=>!qs||qs.includes(q||1);
+function bumpStat(game,gameId,pid,key){
+  const prev=game.playerStats?.[pid]?.[key]||0,q='q'+(game.quarter||1);
+  const prevQ=game.playerStatsQ?.[q]?.[pid]?.[key]||0;
+  db.ref(`games/${gameId}/playerStats/${pid}/${key}`).set(prev+1);
+  db.ref(`games/${gameId}/playerStatsQ/${q}/${pid}/${key}`).set(prevQ+1);
+  return {type:'stat',pid,key,prev,q,prevQ};
+}
+function undoStat(gameId,last){
+  db.ref(`games/${gameId}/playerStats/${last.pid}/${last.key}`).set(last.prev);
+  if(last.q)db.ref(`games/${gameId}/playerStatsQ/${last.q}/${last.pid}/${last.key}`).set(last.prevQ||0);
+}
+function PeriodToggle({value,onChange,showOT}){
+  return h('div',{className:'period-toggle'},
+    h('span',{className:'pt-label'},'VIEW'),
+    PERIODS.filter(p=>p.k!=='ot'||showOT||value==='ot').map(p=>h(React.Fragment,{key:p.k},
+      p.k==='q1'&&h('span',{className:'pt-gap'}),
+      h('button',{className:value===p.k?'active':'',onClick:()=>onChange(p.k)},p.l))));
+}
+// Games scored before per-quarter logging only know the quarter of shots and hustle plays
+function PeriodNote({game,period}){
+  if(period==='all'||!game||game.playerStatsQ)return null;
+  const any=Object.values(game.playerStats||{}).some(p=>Object.values(p||{}).some(v=>v>0));
+  if(!any)return null;
+  return h('div',{className:'period-note'},'This game was scored before quarter tracking. Shots and hustle plays are split by quarter; FT, REB, AST, STL, BLK, TO and PF only exist as full-game totals, so they show 0 here.');
+}
+const gameHasOT=game=>game.quarter===5||objToArr(game.shots).some(s=>s.quarter===5)||!!game.playerStatsQ?.q5;
+
 // === STAT CALCULATIONS ===
-function calcPlayerStats(game,pid){
-  const shots=objToArr(game.shots).filter(s=>s.pid===pid);
+function calcPlayerStats(game,pid,qs){
+  const shots=objToArr(game.shots).filter(s=>s.pid===pid&&inQs(s.quarter,qs));
   const fgm=shots.filter(s=>s.made).length,fga=shots.length;
   const tpm=shots.filter(s=>s.made&&s.is3).length,tpa=shots.filter(s=>s.is3).length;
-  const ps=game.playerStats||{},p=ps[pid]||{};
+  let p;
+  if(qs){p={};qs.forEach(q=>{const qp=game.playerStatsQ?.['q'+q]?.[pid];if(qp)Object.keys(qp).forEach(k=>{p[k]=(p[k]||0)+(qp[k]||0)})})}
+  else p=(game.playerStats||{})[pid]||{};
   const ftm=p.ftm||0,fta=(p.ftm||0)+(p.ftx||0);
   const pts=(fgm-tpm)*2+tpm*3+ftm;
   return {fgm,fga,fgp:fga?((fgm/fga)*100).toFixed(0):'-',tpm,tpa,tpp:tpa?((tpm/tpa)*100).toFixed(0):'-',
     ftm,fta,ftp:fta?((ftm/fta)*100).toFixed(0):'-',pts,reb:p.reb||0,ast:p.ast||0,stl:p.stl||0,blk:p.blk||0,
-    to:p.to||0,foul:p.foul||0,hustle:objToArr(game.hustlePlays).filter(hp=>hp.pid===pid).length};
+    to:p.to||0,foul:p.foul||0,hustle:objToArr(game.hustlePlays).filter(hp=>hp.pid===pid&&inQs(hp.quarter,qs)).length};
 }
 
-function calcTeamStats(game){
+function calcTeamStats(game,qs){
   const pids=toArr(game.activePlayers);
   const team={fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,pts:0,reb:0,ast:0,stl:0,blk:0,to:0,foul:0,hustle:0};
-  pids.forEach(pid=>{const s=calcPlayerStats(game,pid);Object.keys(team).forEach(k=>{if(typeof s[k]==='number')team[k]+=s[k]})});
+  pids.forEach(pid=>{const s=calcPlayerStats(game,pid,qs);Object.keys(team).forEach(k=>{if(typeof s[k]==='number')team[k]+=s[k]})});
   team.fgp=team.fga?((team.fgm/team.fga)*100).toFixed(1):'-';
   team.tpp=team.tpa?((team.tpm/team.tpa)*100).toFixed(1):'-';
   team.ftp=team.fta?((team.ftm/team.fta)*100).toFixed(1):'-';
   return team;
 }
 
-function getStatLeaders(game,roster){
+function getStatLeaders(game,roster,qs){
   const pids=toArr(game.activePlayers),stats={};
-  pids.forEach(pid=>{stats[pid]=calcPlayerStats(game,pid)});
+  pids.forEach(pid=>{stats[pid]=calcPlayerStats(game,pid,qs)});
   const find=key=>{let best=null,bv=-1;pids.forEach(pid=>{if(stats[pid][key]>bv){bv=stats[pid][key];best=pid}});
     const p=roster.find(r=>r.id===best);return p?{name:p.name,number:p.number,value:bv}:null};
   return {pts:find('pts'),reb:find('reb'),ast:find('ast'),stl:find('stl'),blk:find('blk')};
@@ -416,8 +458,11 @@ function ShotChartHeat({shots=[]}){
 }
 
 // === SHOT CHART TOGGLE WRAPPER ===
-function ShotChartToggle({shots=[],readOnly=true,roster=[]}){
+function ShotChartToggle({shots=[],readOnly=true,roster=[],period}){
   const [mode,setMode]=useState('dots');
+  const [ownPeriod,setOwnPeriod]=useState('all');
+  const controlled=period!==undefined;
+  const qs=periodQs(controlled?period:ownPeriod);
   const [selPids,setSelPids]=useState(null); // null = ALL
   const [filterOpen,setFilterOpen]=useState(false);
 
@@ -435,7 +480,7 @@ function ShotChartToggle({shots=[],readOnly=true,roster=[]}){
   };
   const selectAll=()=>setSelPids(null);
 
-  const filtered=selPids?shots.filter(s=>selPids.includes(s.pid)):shots;
+  const filtered=shots.filter(s=>inQs(s.quarter,qs)&&(!selPids||selPids.includes(s.pid)));
   const hasRoster=roster.length>0&&shooters.length>0;
 
   // Label for filter button
@@ -444,6 +489,7 @@ function ShotChartToggle({shots=[],readOnly=true,roster=[]}){
     `${selPids.length} Players`;
 
   return h('div',null,
+    !controlled&&h(PeriodToggle,{value:ownPeriod,onChange:setOwnPeriod,showOT:shots.some(s=>s.quarter===5)}),
     // Controls row: player filter + dots/zones toggle
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6,flexWrap:'wrap'}},
       hasRoster?h('button',{style:{padding:'4px 10px',fontSize:11,fontFamily:'Archivo',fontWeight:700,letterSpacing:'0.08em',
@@ -573,12 +619,10 @@ function OffenseView({game,gameId,roster,onEnd,games}){
     db.ref(`games/${gameId}/shots/${shot.id}`).set(shot);
     setUndoStack(s=>[...s,{type:'shot',id:shot.id}])};
   const addStat=key=>{if(!selPid)return;
-    const prev=game.playerStats?.[selPid]?.[key]||0;
-    db.ref(`games/${gameId}/playerStats/${selPid}/${key}`).set(prev+1);
-    setUndoStack(s=>[...s,{type:'stat',pid:selPid,key,prev}])};
+    setUndoStack(s=>[...s,bumpStat(game,gameId,selPid,key)])};
   const undo=()=>{if(!undoStack.length)return;const last=undoStack[undoStack.length-1];
     if(last.type==='shot')db.ref(`games/${gameId}/shots/${last.id}`).remove();
-    else if(last.type==='stat')db.ref(`games/${gameId}/playerStats/${last.pid}/${last.key}`).set(last.prev);
+    else if(last.type==='stat')undoStat(gameId,last);
     setUndoStack(s=>s.slice(0,-1))};
   const endGame=()=>{if(confirm('End this game?')){db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)}};
 
@@ -613,7 +657,7 @@ function OffenseView({game,gameId,roster,onEnd,games}){
         h('button',{className:'btn btn-dark',style:{marginTop:12,width:'100%'},onClick:()=>setShowChart(false)},'Close'))),
     showBox&&h('div',{className:'modal-overlay',onClick:()=>setShowBox(false)},
       h('div',{className:'modal',style:{maxWidth:700,maxHeight:'80vh',overflow:'auto'},onClick:e=>e.stopPropagation()},
-        h('h3',null,'Live Box Score'),h(BoxScoreTable,{game,roster}),
+        h('h3',null,'Live Box Score'),h(PeriodBoxScore,{game,roster}),
         h('button',{className:'btn btn-dark',style:{marginTop:12,width:'100%'},onClick:()=>setShowBox(false)},'Close'))),
     showSnap&&h(SnapshotModal,{game,gameId,games,roster,onClose:()=>setShowSnap(false)}));
 }
@@ -631,14 +675,12 @@ function DefenseView({game,gameId,roster,onEnd,games}){
   const selPlayer=roster.find(p=>p.id===selPid);
 
   const addStat=key=>{if(!selPid)return;
-    const prev=game.playerStats?.[selPid]?.[key]||0;
-    db.ref(`games/${gameId}/playerStats/${selPid}/${key}`).set(prev+1);
-    setUndoStack(s=>[...s,{type:'stat',pid:selPid,key,prev}])};
+    setUndoStack(s=>[...s,bumpStat(game,gameId,selPid,key)])};
   const addHustle=hp=>{hp.quarter=game.quarter;
     db.ref(`games/${gameId}/hustlePlays/${hp.id}`).set(hp);
     setUndoStack(s=>[...s,{type:'hustle',id:hp.id}]);setShowHustle(false)};
   const undo=()=>{if(!undoStack.length)return;const last=undoStack[undoStack.length-1];
-    if(last.type==='stat')db.ref(`games/${gameId}/playerStats/${last.pid}/${last.key}`).set(last.prev);
+    if(last.type==='stat')undoStat(gameId,last);
     else if(last.type==='hustle')db.ref(`games/${gameId}/hustlePlays/${last.id}`).remove();
     setUndoStack(s=>s.slice(0,-1))};
   const endGame=()=>{if(confirm('End this game?')){db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)}};
@@ -679,7 +721,7 @@ function DefenseView({game,gameId,roster,onEnd,games}){
         h('button',{className:'btn btn-dark',style:{marginTop:12,width:'100%'},onClick:()=>setShowChart(false)},'Close'))),
     showBox&&h('div',{className:'modal-overlay',onClick:()=>setShowBox(false)},
       h('div',{className:'modal',style:{maxWidth:700,maxHeight:'80vh',overflow:'auto'},onClick:e=>e.stopPropagation()},
-        h('h3',null,'Live Box Score'),h(BoxScoreTable,{game,roster}),
+        h('h3',null,'Live Box Score'),h(PeriodBoxScore,{game,roster}),
         h('button',{className:'btn btn-dark',style:{marginTop:12,width:'100%'},onClick:()=>setShowBox(false)},'Close'))),
     showSnap&&h(SnapshotModal,{game,gameId,games,roster,onClose:()=>setShowSnap(false)}));
 }
@@ -687,18 +729,23 @@ function DefenseView({game,gameId,roster,onEnd,games}){
 // === COACH VIEW ===
 function CoachView({game,gameId,roster,onEnd,games}){
   const [showSnap,setShowSnap]=useState(false);
-  const teamStats=calcTeamStats(game);
-  const allShots=objToArr(game.shots);
-  const hustles=objToArr(game.hustlePlays);
-  const leaders=getStatLeaders(game,roster);
+  const [period,setPeriod]=useState('all');
+  const qs=periodQs(period);
+  const fullStats=calcTeamStats(game);
+  const teamStats=calcTeamStats(game,qs);
+  const allShots=objToArr(game.shots).filter(s=>inQs(s.quarter,qs));
+  const hustles=objToArr(game.hustlePlays).filter(hp=>inQs(hp.quarter,qs));
+  const leaders=getStatLeaders(game,roster,qs);
   const endGame=()=>{if(confirm('End this game?')){db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)}};
 
   return h('div',{className:'app',style:{height:'100%',display:'flex',flexDirection:'column'}},
-    h(GameBar,{game,gameId,teamPts:teamStats.pts,role:'coach',onSnapshot:()=>setShowSnap(true)}),
+    h(GameBar,{game,gameId,teamPts:fullStats.pts,role:'coach',onSnapshot:()=>setShowSnap(true)}),
     h('div',{style:{flex:1,overflow:'auto',padding:'0 12px 12px'}},
+      // --- Quarter / half filter (stats, box score, shot chart, hustle plays) ---
+      h('div',{style:{paddingTop:10}},h(PeriodToggle,{value:period,onChange:setPeriod,showOT:gameHasOT(game)}),h(PeriodNote,{game,period})),
       // --- Team Stats Summary ---
-      h('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:6,padding:'10px 0',textAlign:'center'}},
-        [{l:'FG%',v:teamStats.fgp},{l:'3P%',v:teamStats.tpp},{l:'FT%',v:teamStats.ftp},{l:'TO',v:teamStats.to}].map(s=>
+      h('div',{style:{display:'grid',gridTemplateColumns:'repeat(5,1fr)',gap:6,padding:'0 0 10px',textAlign:'center'}},
+        [{l:'PTS',v:teamStats.pts},{l:'FG%',v:teamStats.fgp},{l:'3P%',v:teamStats.tpp},{l:'FT%',v:teamStats.ftp},{l:'TO',v:teamStats.to}].map(s=>
           h('div',{key:s.l,style:{background:'var(--card)',border:'1px solid var(--border)',borderRadius:8,padding:'8px 4px'}},
             h('div',{style:{fontFamily:'Bebas Neue',fontSize:22,color:'var(--blue)'}},s.v),
             h('div',{style:{fontSize:10,fontWeight:700,color:'var(--text2)',textTransform:'uppercase',letterSpacing:'0.1em'}},s.l)))),
@@ -712,11 +759,11 @@ function CoachView({game,gameId,roster,onEnd,games}){
       // --- Box Score ---
       h('div',{className:'coach-section'},
         h('h3',null,'Box Score'),
-        h('div',{style:{overflowX:'auto'}},h(BoxScoreTable,{game,roster}))),
+        h('div',{style:{overflowX:'auto'}},h(BoxScoreTable,{game,roster,qs}))),
       // --- Shot Chart ---
       h('div',{className:'coach-section'},
         h('h3',null,'Shot Chart'),
-        h(ShotChartToggle,{shots:allShots,readOnly:true,roster}),
+        h(ShotChartToggle,{shots:allShots,readOnly:true,roster,period}),
         h('div',{style:{display:'flex',justifyContent:'center',gap:16,padding:'4px 0 8px',fontSize:12}},
           h('span',{style:{color:'var(--green)',fontWeight:700}},'● Made: ',allShots.filter(s=>s.made).length),
           h('span',{style:{color:'var(--red)',fontWeight:700}},'● Miss: ',allShots.filter(s=>!s.made).length),
@@ -755,9 +802,7 @@ function BothView({game,gameId,roster,onEnd,games}){
   const playerShots=objToArr(game.shots).filter(s=>s.pid===selPid);
 
   const addStat=key=>{if(!selPid)return;
-    const prev=game.playerStats?.[selPid]?.[key]||0;
-    db.ref(`games/${gameId}/playerStats/${selPid}/${key}`).set(prev+1);
-    setUndoStack(s=>[...s,{type:'stat',pid:selPid,key,prev}])};
+    setUndoStack(s=>[...s,bumpStat(game,gameId,selPid,key)])};
   const addShot=shot=>{if(!selPid)return;shot.pid=selPid;shot.quarter=game.quarter;
     const ref=db.ref(`games/${gameId}/shots`).push();shot.id=ref.key;ref.set(shot);
     setUndoStack(s=>[...s,{type:'shot',id:ref.key}])};
@@ -765,7 +810,7 @@ function BothView({game,gameId,roster,onEnd,games}){
     db.ref(`games/${gameId}/hustlePlays/${hp.id}`).set(hp);
     setUndoStack(s=>[...s,{type:'hustle',id:hp.id}]);setShowHustle(false)};
   const undo=()=>{if(!undoStack.length)return;const last=undoStack[undoStack.length-1];
-    if(last.type==='stat')db.ref(`games/${gameId}/playerStats/${last.pid}/${last.key}`).set(last.prev);
+    if(last.type==='stat')undoStat(gameId,last);
     else if(last.type==='shot')db.ref(`games/${gameId}/shots/${last.id}`).remove();
     else if(last.type==='hustle')db.ref(`games/${gameId}/hustlePlays/${last.id}`).remove();
     setUndoStack(s=>s.slice(0,-1))};
@@ -833,17 +878,17 @@ function BothView({game,gameId,roster,onEnd,games}){
         h('button',{className:'btn btn-dark',style:{marginTop:12,width:'100%'},onClick:()=>setShowChart(false)},'Close'))),
     showBox&&h('div',{className:'modal-overlay',onClick:()=>setShowBox(false)},
       h('div',{className:'modal',style:{maxWidth:700,maxHeight:'80vh',overflow:'auto'},onClick:e=>e.stopPropagation()},
-        h('h3',null,'Live Box Score'),h(BoxScoreTable,{game,roster}),
+        h('h3',null,'Live Box Score'),h(PeriodBoxScore,{game,roster}),
         h('button',{className:'btn btn-dark',style:{marginTop:12,width:'100%'},onClick:()=>setShowBox(false)},'Close'))),
     showHustle&&h(HustleModal,{roster,activePlayers:game.activePlayers,selectedPid:selPid,onClose:()=>setShowHustle(false),onSave:addHustle}),
     showSnap&&h(SnapshotModal,{game,gameId,games,roster,onClose:()=>setShowSnap(false)}));
 }
 
 // === BOX SCORE TABLE ===
-function BoxScoreTable({game,roster}){
+function BoxScoreTable({game,roster,qs}){
   const pids=toArr(game.activePlayers);
-  const stats=pids.map(pid=>({pid,...calcPlayerStats(game,pid)}));
-  const team=calcTeamStats(game);
+  const stats=pids.map(pid=>({pid,...calcPlayerStats(game,pid,qs)}));
+  const team=calcTeamStats(game,qs);
   const cols=[{k:'pts',l:'PTS'},{k:'fgm',l:'FGM'},{k:'fga',l:'FGA'},{k:'fgp',l:'FG%'},
     {k:'tpm',l:'3PM'},{k:'tpa',l:'3PA'},{k:'tpp',l:'3P%'},{k:'ftm',l:'FTM'},{k:'fta',l:'FTA'},
     {k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'to',l:'TO'},{k:'foul',l:'PF'}];
@@ -855,6 +900,15 @@ function BoxScoreTable({game,roster}){
           return h('tr',{key:s.pid},h('td',null,p?`#${p.number} ${p.name.split(' ')[0]}`:'?'),
             ...cols.map(c=>h('td',{key:c.k,style:c.k==='pts'?{fontWeight:700,color:'var(--blue)'}:{}},s[c.k])))}),
         h('tr',null,h('td',null,'TEAM'),...cols.map(c=>h('td',{key:c.k},team[c.k]))))));
+}
+
+// Box score with its own quarter / half toggle (live Box popup)
+function PeriodBoxScore({game,roster}){
+  const [period,setPeriod]=useState('all');
+  return h('div',null,
+    h(PeriodToggle,{value:period,onChange:setPeriod,showOT:gameHasOT(game)}),
+    h(PeriodNote,{game,period}),
+    h(BoxScoreTable,{game,roster,qs:periodQs(period)}));
 }
 
 // === GAME GOALS ===
@@ -1461,9 +1515,11 @@ function GameReportsList({games,roster,onView,onSnapshot}){
 
 function FullGameReport({gameId,games,roster,onSnapshot}){
   const game=games[gameId];const reportRef=useRef(null);
+  const [period,setPeriod]=useState('all');
   if(!game)return h('div',{className:'empty'},'Game not found');
-  const team=calcTeamStats(game);const leaders=getStatLeaders(game,roster);
-  const compelling=getMostCompelling(game);const hustles=objToArr(game.hustlePlays);
+  const qs=periodQs(period);
+  const team=calcTeamStats(game);const leaders=getStatLeaders(game,roster,qs);
+  const compelling=getMostCompelling(game);const hustles=objToArr(game.hustlePlays).filter(hp=>inQs(hp.quarter,qs));
   const allShots=objToArr(game.shots);
   const pids=toArr(game.activePlayers);
   const exportImage=async()=>{const el=reportRef.current;if(!el)return;
@@ -1496,14 +1552,17 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
           h('span',null,game.oppScore||0)),
         h('div',{style:{fontSize:12,color:team.pts>(game.oppScore||0)?'var(--green)':'var(--red)',fontWeight:700,marginTop:4}},
           team.pts>(game.oppScore||0)?'WIN':team.pts<(game.oppScore||0)?'LOSS':'TIE')),
+      // Quarter / half filter (shot chart, box score, stat leaders, hustle plays)
+      h(PeriodToggle,{value:period,onChange:setPeriod,showOT:gameHasOT(game)}),
+      h(PeriodNote,{game,period}),
       // Shot Chart
       allShots.length>0&&h('div',{className:'report-section'},
         h('h3',null,'🎯 Shot Chart'),
-        h(ShotChartToggle,{shots:allShots,roster})),
+        h(ShotChartToggle,{shots:allShots,roster,period})),
       // Box Score
       h('div',{className:'report-section'},
         h('h3',null,'📋 Box Score'),
-        h('div',{style:{overflowX:'auto'}},h(BoxScoreTable,{game,roster}))),
+        h('div',{style:{overflowX:'auto'}},h(BoxScoreTable,{game,roster,qs}))),
       // Stat Leaders
       h('div',{className:'report-section'},h('h3',null,'🏆 Stat Leaders'),
         leaderItems.map(l=>h('div',{key:l.label,className:'leader-row'},
