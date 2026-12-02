@@ -294,6 +294,7 @@ If you&rsquo;re not sure about a play, skip it. It&rsquo;s better to miss one st
   <tr><td>&#128202; Download XLS</td><td>Downloads a spreadsheet with the box score, every shot and every hustle play.</td></tr>
   <tr><td>&#128203; Reconcile</td><td>Checks the app&rsquo;s stats against a photo of the official scorebook (see below).</td></tr>
   <tr><td>&#9999;&#65039; Edit Stats</td><td>Lets Coach type in corrections after the game (see below).</td></tr>
+  <tr><td>&#128229; Hudl Import</td><td>Lines the app&rsquo;s box score up against the stats file from Hudl and lets Coach choose what to keep (see below).</td></tr>
   <tr><td>&#9889; Hustle Plays</td><td>Adds hustle plays that were missed during the game, or removes one recorded by mistake (see below).</td></tr>
   <tr><td>&#128206; Scorebook</td><td>Shows, adds or replaces the photo of the official scorebook saved with this game. A &#10003; means one is attached.</td></tr>
 </table>
@@ -324,6 +325,19 @@ If you&rsquo;re not sure about a play, skip it. It&rsquo;s better to miss one st
   <li>Corrections change the full-game totals (and the season stats and leaderboard). The quarter and half views keep showing what was recorded live.</li>
 </ul>
 <div class="important">Edit Stats is for coaches. Stat keepers: if you know something was recorded wrong, tell Coach after the game.</div>
+<h3>Reconciling with Hudl (Hudl Import)</h3>
+<p>When the Hudl breakdown comes back, download its box score text file. Open the finished game, tap <strong>&#128229; Hudl Import</strong> and choose the file. The app matches each row to a player by <strong>jersey number</strong> and shows two rows per player: <strong>APP</strong> (what was recorded live) and <strong>HUDL</strong>.</p>
+<div class="shot wide"><img src="howto-img/hudl-import.png" alt="Hudl import comparison"></div>
+<ul>
+  <li>Where the two agree, the numbers are gray. Where they differ, the number that will be kept is <strong>green</strong> and the other is crossed out. It starts with Hudl&rsquo;s number chosen.</li>
+  <li>Tap the other number in a pair to switch. <strong>Use all Hudl numbers</strong> and <strong>Keep all app numbers</strong> set everything at once.</li>
+  <li>Tap <strong>Apply</strong> to save. Nothing changes until you do.</li>
+  <li>It covers 2s, 3s, free throws, offensive and defensive rebounds, assists, steals, blocks, turnovers and fouls. Points follow from the shooting numbers.</li>
+  <li>Like Edit Stats, it changes full-game totals only: no dots are added to the shot chart and nothing changes by quarter.</li>
+  <li>A jersey number in the file that is not on the roster is skipped and listed in orange. Fix the number on the Roster tab and import again, or type that player in with Edit Stats.</li>
+  <li>A player who is on the roster but was not checked for this game is added to the game when you apply their numbers.</li>
+  <li>Hudl&rsquo;s deflections and charges are shown for comparison but not imported. Add them with <strong>&#9889; Hustle Plays</strong> so they get a quarter.</li>
+</ul>
 <h3>Adding hustle plays after the game</h3>
 <p>Open a finished game and tap <strong>&#9889; Hustle Plays</strong>. Pick the <strong>player</strong>, the <strong>type</strong> and the <strong>quarter</strong> it happened in, add a short note if you want, and tap <strong>+ Add Hustle Play</strong>. The player and quarter stay selected, so for several in a row you just pick the next type and tap Add again. The <strong>TEAM</strong> button at the end of the player list credits a play to the whole team.</p>
 <div class="shot wide"><img src="howto-img/hustle-editor.png" alt="Adding hustle plays after the game"></div>
