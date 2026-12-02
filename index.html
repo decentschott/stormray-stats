@@ -144,6 +144,16 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .edit-team{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 4px}
 .edit-team label{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--text2);font-weight:700;letter-spacing:0.06em}
 .edit-team input{width:56px}
+table.line-score{margin:0 auto 14px;border-collapse:collapse;font-size:13px;text-align:center}
+.line-score th{font-size:10px;color:var(--text2);letter-spacing:0.12em;padding:4px 10px;font-weight:700}
+.line-score td{padding:5px 10px;border-top:1px solid var(--border);font-weight:600}
+.line-score td:first-child,.line-score th:first-child{text-align:left;padding-left:4px}
+.line-score .fin{font-weight:800;color:var(--blue);border-left:2px solid var(--border)}
+.line-note{font-size:11px;color:var(--text2);text-align:center;margin:-8px 0 12px}
+.edit-q{display:grid;grid-template-columns:auto repeat(5,56px) auto;gap:6px 8px;align-items:center;margin:8px 0 4px;font-size:12px}
+.edit-q .qh{font-size:10px;color:var(--text2);font-weight:700;letter-spacing:0.06em;text-align:center}
+.edit-q input{width:56px;padding:6px 2px;text-align:center;font-size:14px;font-weight:600;border-radius:6px;border:1px solid var(--border);background:var(--card2);color:var(--text)}
+.edit-q input.changed{border-color:var(--orange);background:rgba(245,158,11,.15);color:var(--orange)}
 .edited-tag{font-size:11px;color:var(--orange);text-align:center;margin:0 0 12px}
 .coach-section{margin-bottom:20px}
 .coach-section h3{font-family:'Archivo',sans-serif;font-size:12px;color:var(--blue);text-transform:uppercase;letter-spacing:0.22em;font-weight:700;margin-bottom:10px}
@@ -257,6 +267,33 @@ function PeriodNote({game,period}){
   return h('div',{className:'period-note'},'This game was scored before quarter tracking. Shots and hustle plays are split by quarter; FT, REB, AST, STL, BLK, TO and PF only exist as full-game totals, so they show 0 here.');
 }
 const gameHasOT=game=>game.quarter===5||objToArr(game.shots).some(s=>s.quarter===5)||!!game.playerStatsQ?.q5;
+
+// === SCORE BY QUARTER ===
+// Our quarter scores come from live tracking (shots + free throws logged in that quarter) unless they
+// were typed in after the game (games/{id}/scoreByQ/{1..5}). Opponent quarter scores are logged as the
+// opponent score is tapped live (games/{id}/oppScoreByQ/{1..5}) and can also be typed in afterwards.
+// Neither changes the final score, the box score or the shot chart.
+const QS_ALL=[1,2,3,4,5];
+const qName=q=>q===5?'OT':'Q'+q;
+const ourScoreByQ=game=>{const o={};QS_ALL.forEach(q=>{const m=game.scoreByQ?.[q];o[q]=m!=null?m:calcTeamStats(game,[q]).pts});return o};
+const oppScoreByQ=game=>{const o={};QS_ALL.forEach(q=>{const v=game.oppScoreByQ?.[q];o[q]=v!=null?v:null});return o};
+const lineQs=game=>gameHasOT(game)||game.scoreByQ?.[5]||game.oppScoreByQ?.[5]?QS_ALL:[1,2,3,4];
+function LineScore({game}){
+  const qs=lineQs(game),us=ourScoreByQ(game),opp=oppScoreByQ(game);
+  const fin=calcTeamStats(game).pts,oppFin=game.oppScore||0;
+  const sum=qs.reduce((a,q)=>a+us[q],0),hasOpp=qs.some(q=>opp[q]!=null),oppSum=qs.reduce((a,q)=>a+(opp[q]||0),0);
+  const notes=[];
+  if(game.scoreByQ)notes.push('Our quarter scores were entered after the game.');
+  if(sum!==fin)notes.push('Our quarters add up to '+sum+'; the final is '+fin+'.');
+  if(hasOpp&&oppSum!==oppFin)notes.push((game.opponent||'Opponent')+' quarters add up to '+oppSum+'; the final is '+oppFin+'.');
+  return h('div',null,
+    h('table',{className:'line-score'},
+      h('thead',null,h('tr',null,h('th',null,''),qs.map(q=>h('th',{key:q},qName(q))),h('th',null,'FINAL'))),
+      h('tbody',null,
+        h('tr',null,h('td',null,'Shorewood'),qs.map(q=>h('td',{key:q},us[q])),h('td',{className:'fin'},fin)),
+        h('tr',null,h('td',null,game.opponent||'Opponent'),qs.map(q=>h('td',{key:q,style:{color:opp[q]==null?'var(--text2)':undefined}},opp[q]==null?'–':opp[q])),h('td',{className:'fin',style:{color:'var(--text)'}},oppFin)))),
+    notes.length>0&&h('div',{className:'line-note'},notes.join(' ')));
+}
 
 // === STAT CALCULATIONS ===
 function calcPlayerStats(game,pid,qs){
@@ -593,7 +630,10 @@ function HustleModal({roster,activePlayers,selectedPid,onSave,onClose}){
 // === GAME BAR (shared) ===
 function GameBar({game,gameId,teamPts,role,onSnapshot}){
   const setQ=q=>db.ref(`games/${gameId}/quarter`).set(q);
-  const addOpp=n=>db.ref(`games/${gameId}/oppScore`).set(Math.max(0,(game.oppScore||0)+n));
+  const addOpp=n=>{const cur=game.oppScore||0;if(cur+n<0)return;
+    db.ref(`games/${gameId}/oppScore`).set(cur+n);
+    const q=game.quarter||1,cq=game.oppScoreByQ?.[q]||0;   // by-quarter log for the line score
+    db.ref(`games/${gameId}/oppScoreByQ/${q}`).set(Math.max(0,cq+n))};
   return h('div',{className:'game-bar'},
     h('div',null,
       h('div',{style:{fontSize:12,color:'var(--text2)',display:'flex',alignItems:'center',gap:6}},
@@ -1377,10 +1417,19 @@ function StatEditor({gameId,game,roster,onClose}){
   const [vals,setVals]=useState(orig);
   const [team,setTeam]=useState(origTeam);
   const [err,setErr]=useState(null);
+  // Score by quarter (line score only)
+  const liveQ=useMemo(()=>{const o={};QS_ALL.forEach(q=>{o[q]=calcTeamStats(game,[q]).pts});return o},[]);
+  const origSq=useMemo(()=>ourScoreByQ(game),[]);
+  const origOq=useMemo(()=>{const o=oppScoreByQ(game),r={};QS_ALL.forEach(q=>{r[q]=o[q]||0});return r},[]);
+  const [sq,setSq]=useState(origSq);
+  const [oq,setOq]=useState(origOq);
+  const sqChanged=QS_ALL.some(q=>sq[q]!==origSq[q]),oqChanged=QS_ALL.some(q=>oq[q]!==origOq[q]);
+  const sumQ=o=>QS_ALL.reduce((a,q)=>a+o[q],0);
   const num=v=>{const n=parseInt(v,10);return isNaN(n)||n<0?0:Math.min(n,999)};
   const pts=v=>v.m2*2+v.m3*3+v.ftm;
   const rowChanged=pid=>EDIT_COLS.some(([k])=>vals[pid][k]!==orig[pid][k]);
-  const nChanged=pids.reduce((a,pid)=>a+EDIT_COLS.filter(([k])=>vals[pid][k]!==orig[pid][k]).length,0)+TEAM_EDIT.filter(([k])=>team[k]!==origTeam[k]).length;
+  const nChanged=pids.reduce((a,pid)=>a+EDIT_COLS.filter(([k])=>vals[pid][k]!==orig[pid][k]).length,0)+TEAM_EDIT.filter(([k])=>team[k]!==origTeam[k]).length
+    +QS_ALL.filter(q=>sq[q]!==origSq[q]).length+QS_ALL.filter(q=>oq[q]!==origOq[q]).length;
   const teamPts=pids.reduce((a,pid)=>a+pts(vals[pid]),0);
   const save=()=>{
     for(const pid of pids){const v=vals[pid],p=roster.find(r=>r.id===pid),who='#'+(p?.number||'?')+' '+(p?.name||'');
@@ -1393,6 +1442,9 @@ function StatEditor({gameId,game,roster,onClose}){
       const c=chartedFG(game,pid),adj={m2:v.m2-c.m2,a2:v.a2-c.a2,m3:v.m3-c.m3,a3:v.a3-c.a3};
       db.ref(`games/${gameId}/fgAdj/${pid}`).set(Object.values(adj).some(x=>x)?adj:null)});
     TEAM_EDIT.forEach(([k])=>{if(team[k]!==origTeam[k])db.ref(`games/${gameId}/${k}`).set(team[k])});
+    // Quarter scores: typing the live-tracked numbers back in removes the override
+    if(sqChanged)db.ref(`games/${gameId}/scoreByQ`).set(QS_ALL.every(q=>sq[q]===liveQ[q])?null:{1:sq[1],2:sq[2],3:sq[3],4:sq[4],5:sq[5]});
+    if(oqChanged)db.ref(`games/${gameId}/oppScoreByQ`).set({1:oq[1],2:oq[2],3:oq[3],4:oq[4],5:oq[5]});
     if(nChanged>0)db.ref(`games/${gameId}/statsEditedAt`).set(Date.now());
     onClose();
   };
@@ -1414,6 +1466,16 @@ function StatEditor({gameId,game,roster,onClose}){
                 inp(v[k],orig[pid][k],n=>setVals(x=>({...x,[pid]:{...x[pid],[k]:n}}))))))})))),
       h('div',{style:{fontWeight:700,fontSize:12,letterSpacing:'0.1em',color:'var(--text2)',marginTop:14}},'TEAM & OPPONENT'),
       h('div',{className:'edit-team'},TEAM_EDIT.map(([k,l])=>h('label',{key:k},l,inp(team[k],origTeam[k],n=>setTeam(x=>({...x,[k]:n})))))),
+      h('div',{style:{fontWeight:700,fontSize:12,letterSpacing:'0.1em',color:'var(--text2)',marginTop:14}},'SCORE BY QUARTER'),
+      h('div',{className:'edit-q'},
+        h('span',null),QS_ALL.map(q=>h('span',{key:q,className:'qh'},qName(q))),h('span',{className:'qh'},'ADDS TO'),
+        h('span',{style:{fontWeight:700}},'Shorewood'),
+        QS_ALL.map(q=>h('span',{key:q},inp(sq[q],origSq[q],n=>setSq(x=>({...x,[q]:n}))))),
+        h('span',{style:{fontWeight:800,textAlign:'center',color:sumQ(sq)!==teamPts?'var(--orange)':'var(--green)'}},sumQ(sq)+' / '+teamPts),
+        h('span',{style:{fontWeight:700}},game.opponent),
+        QS_ALL.map(q=>h('span',{key:q},inp(oq[q],origOq[q],n=>{const nx={...oq,[q]:n};setOq(nx);setTeam(x=>({...x,oppScore:sumQ(nx)}))}))),
+        h('span',{style:{fontWeight:800,textAlign:'center',color:sumQ(oq)!==team.oppScore?'var(--orange)':'var(--green)'}},sumQ(oq)+' / '+team.oppScore)),
+      h('div',{style:{fontSize:11,color:'var(--text2)',marginBottom:6}},'Quarter scores only change the score-by-quarter line in the reports. They do not change the final score, the box score or the shot chart. "Adds to" compares the quarters with the final: ours comes from the box score above, and typing opponent quarters sets OPP SCORE to their total.'),
       h('div',{style:{fontSize:13,margin:'10px 0',fontWeight:700}},'Final after changes: Shorewood '+teamPts+' — '+game.opponent+' '+team.oppScore),
       h('div',{style:{fontSize:11,color:'var(--text2)',marginBottom:10}},(hasOld?'REB* is this game\'s rebound count from before offensive and defensive rebounds were split; total rebounds = OREB + DREB + REB*. ':'')+'Field goals you add or remove here change the box score and points but do not add or remove dots on the shot chart. Corrections apply to full-game totals, not to the quarter and half views.'),
       err&&h('div',{style:{padding:10,background:'rgba(239,68,68,.15)',borderRadius:8,color:'var(--red)',fontSize:13,marginBottom:10}},err),
@@ -1451,6 +1513,8 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
     const hustleData=[['Player','#','Type','Note','Quarter']];
     hustles.forEach(hp=>{const p=roster.find(r=>r.id===hp.pid);hustleData.push([hp.pid===TEAM_PID?'TEAM':p?.name||'?',p?.number||'',hp.tag,hp.note||'',hp.quarter<=4?`Q${hp.quarter}`:'OT'])});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(hustleData),'Hustle Plays');
+    const lq=lineQs(game),usQ=ourScoreByQ(game),opQ=oppScoreByQ(game);
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['',...lq.map(qName),'Final'],['Shorewood',...lq.map(q=>usQ[q]),team.pts],[game.opponent,...lq.map(q=>opQ[q]==null?'':opQ[q]),game.oppScore||0]]),'Score by Quarter');
     XLSX.writeFile(wb,`Shorewood_vs_${game.opponent}_${game.date}.xlsx`)};
   const leaderItems=[{label:'Points',data:leaders.pts},{label:'Rebounds',data:leaders.reb},{label:'Assists',data:leaders.ast},
     {label:'Steals',data:leaders.stl},{label:'Blocks',data:leaders.blk}].filter(l=>l.data&&l.data.value>0);
@@ -1475,6 +1539,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
           h('span',null,game.oppScore||0)),
         h('div',{style:{fontSize:12,color:team.pts>(game.oppScore||0)?'var(--green)':'var(--red)',fontWeight:700,marginTop:4}},
           team.pts>(game.oppScore||0)?'WIN':team.pts<(game.oppScore||0)?'LOSS':'TIE')),
+      h(LineScore,{game}),
       h(EditedTag,{game}),
       h('div',{className:'report-section'},h('h3',null,'🏆 Stat Leaders'),
         leaderItems.map(l=>h('div',{key:l.label,className:'leader-row'},
@@ -1790,6 +1855,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
           h('span',null,game.oppScore||0)),
         h('div',{style:{fontSize:12,color:team.pts>(game.oppScore||0)?'var(--green)':'var(--red)',fontWeight:700,marginTop:4}},
           team.pts>(game.oppScore||0)?'WIN':team.pts<(game.oppScore||0)?'LOSS':'TIE')),
+      h(LineScore,{game}),
       h(EditedTag,{game}),
       // Quarter / half filter (shot chart, box score, stat leaders, hustle plays)
       h(PeriodToggle,{value:period,onChange:setPeriod,showOT:gameHasOT(game)}),

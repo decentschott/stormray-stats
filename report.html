@@ -297,6 +297,9 @@ function analyze(gameId,games,roster){
   const qs=[1,2,3,4];if(game.quarter===5||A.shots.some(s=>s.quarter===5)||game.playerStatsQ?.q5)qs.push(5);
   A.hasQ=!!game.playerStatsQ;
   A.quarters=qs.map(q=>({q,...calcTeamStats(game,[q])}));
+  // quarter scores typed in after the game (Edit Stats) replace the live-tracked points
+  A.qManual=!!game.scoreByQ;if(A.qManual)A.quarters.forEach(x=>{const m=game.scoreByQ[x.q];if(m!=null)x.pts=m});
+  A.oppQ=game.oppScoreByQ?qs.map(q=>game.oppScoreByQ[q]||0):null;
   A.h1=calcTeamStats(game,[1,2]);A.h2=calcTeamStats(game,[3,4]);
   // Longest run of consecutive missed field goals
   const ord=A.shots.slice().sort((a,b)=>(a.ts||0)-(b.ts||0));let cur=0,cs=null,best={n:0};
@@ -458,7 +461,7 @@ function render(A){
   const diet=Object.values(A.diet),ca=A.charted.a;
   html+=`<section class="two">
     <div class="panel"><h2>Our scoring by quarter</h2><div class="qbars">${A.quarters.map(q=>`<div class="qbar"><div class="n">${q.pts}</div><div class="b ${spread&&q===hiQ?'hi':spread&&q===loQ?'lo':''}" style="height:${Math.round(q.pts/qmax*72)}%"></div><div class="q">${QL(q.q)}<br>${q.fgm}/${q.fga} FG${A.hasQ?' · '+q.to+' TO':''}</div></div>`).join('')}</div>
-      <div class="note">${!A.hasQ&&t.ftm?'Field goal points only: free throws were not split by quarter for this game. ':''}${A.hasQ&&qsum!==t.pts?'Quarter totals do not include post-game corrections. ':''}The app records the opponent's final score only, so there is no opponent line here.</div></div>
+      <div class="note">${A.qManual?'Quarter scores were entered after the game. ':(!A.hasQ&&t.ftm?'Field goal points only: free throws were not split by quarter for this game. ':'')+(A.hasQ&&qsum!==t.pts?'Quarter totals do not include post-game corrections. ':'')}${A.oppQ?esc(A.game.opponent||'Opponent')+' by quarter: '+A.oppQ.join(' · ')+'.':'No opponent quarter scores were logged for this game.'}</div></div>
     <div class="panel"><h2>Shot diet <small>where the shots came from</small></h2>${ca?`<table><thead><tr><th>Area</th><th>FG</th><th>FG%</th><th>Share</th><th>Pts / shot</th></tr></thead><tbody>
       ${diet.map(x=>`<tr><td>${x.l}</td><td>${x.m}/${x.a}</td><td>${pctS(x.m,x.a)}</td><td>${Math.round(x.a/ca*100)}%</td><td class="pts">${x.a?(x.pts/x.a).toFixed(2):'–'}</td></tr>`).join('')}
       <tr class="tot"><td>All charted shots</td><td>${A.charted.m}/${ca}</td><td>${pctS(A.charted.m,ca)}</td><td>100%</td><td>${(diet.reduce((a,x)=>a+x.pts,0)/ca).toFixed(2)}</td></tr></tbody></table>
