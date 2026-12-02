@@ -1289,6 +1289,52 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
         h('button',{className:'btn btn-blue',style:{width:'100%'},onClick:onClose},'Done'))));
 }
 
+// === POST-GAME HUSTLE PLAYS (add or remove after the game) ===
+function HustleEditor({gameId,game,roster,onClose}){
+  const pids=toArr(game.activePlayers);
+  const [pid,setPid]=useState('');
+  const [tag,setTag]=useState('');
+  const [quarter,setQuarter]=useState(0);
+  const [note,setNote]=useState('');
+  const [added,setAdded]=useState(0);
+  const plays=objToArr(game.hustlePlays).sort((a,b)=>(a.quarter||0)-(b.quarter||0)||(a.ts||0)-(b.ts||0));
+  const qLabel=q=>q===5?'OT':'Q'+q;
+  const add=()=>{if(!pid||!tag||!quarter)return;
+    const hp={id:uid(),pid,tag,note:note.trim(),quarter,ts:Date.now(),addedAfter:true};
+    db.ref(`games/${gameId}/hustlePlays/${hp.id}`).set(hp);
+    setAdded(n=>n+1);setTag('');setNote('')};   // keep player and quarter for quick back-to-back entry
+  const remove=hp=>{const p=roster.find(r=>r.id===hp.pid);
+    if(confirm('Remove this hustle play?\n'+(p?'#'+p.number+' '+p.name:'?')+' - '+hp.tag))db.ref(`games/${gameId}/hustlePlays/${hp.id}`).remove()};
+  const pill=(on,label,onClick,key)=>h('button',{key,className:'btn btn-sm',style:{background:on?'var(--blue)':'var(--card2)',color:on?'#fff':'var(--text)',border:`1px solid ${on?'var(--blue)':'var(--border)'}`},onClick},label);
+  const lab=t=>h('label',{style:{fontSize:12,color:'var(--text2)',display:'block',margin:'12px 0 6px',fontWeight:700,letterSpacing:'0.06em'}},t);
+  return h('div',{style:{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,.85)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:12}},
+    h('div',{className:'card hustle-editor',style:{maxWidth:720,width:'100%',maxHeight:'94vh',overflow:'auto',padding:18},onClick:e=>e.stopPropagation()},
+      h('h3',{style:{marginBottom:4}},'⚡ Hustle Plays — vs '+game.opponent),
+      h('div',{style:{fontSize:12,color:'var(--text2)'}},'Add a hustle play that was missed during the game, or remove one that was recorded by mistake. Changes save right away.'),
+      lab('ADD A HUSTLE PLAY'),
+      h('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},pids.map(id=>{const p=roster.find(r=>r.id===id);
+        return p?pill(pid===id,'#'+p.number+' '+p.name.split(' ')[0],()=>setPid(id),id):null})),
+      lab('TYPE'),
+      h('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},HUSTLE_TAGS.map(t=>pill(tag===t,t,()=>setTag(t),t))),
+      lab('QUARTER'),
+      h('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},[1,2,3,4,5].map(q=>pill(quarter===q,qLabel(q),()=>setQuarter(q),q))),
+      lab('NOTE (OPTIONAL)'),
+      h('input',{type:'text',placeholder:'Brief description...',value:note,onChange:e=>setNote(e.target.value),style:{width:'100%'}}),
+      h('button',{className:'btn btn-blue',style:{width:'100%',marginTop:12,opacity:pid&&tag&&quarter?1:.5},disabled:!pid||!tag||!quarter,onClick:add},
+        !pid?'Pick a player':!tag?'Pick a type':!quarter?'Pick a quarter':'+ Add Hustle Play'),
+      added>0&&h('div',{style:{fontSize:12,color:'var(--green)',marginTop:8}},'✓ Added '+added+' hustle play'+(added>1?'s':'')+'. Pick a type to add another.'),
+      lab('RECORDED FOR THIS GAME ('+plays.length+')'),
+      plays.length===0&&h('div',{style:{fontSize:13,color:'var(--text2)'}},'None yet.'),
+      plays.map(hp=>{const p=roster.find(r=>r.id===hp.pid);
+        return h('div',{key:hp.id,className:'hustle-row',style:{display:'flex',alignItems:'center',gap:8}},
+          h('span',{style:{fontSize:11,color:'var(--text2)',fontWeight:700,width:26}},hp.quarter?qLabel(hp.quarter):''),
+          h('span',{style:{fontWeight:600}},p?`#${p.number} ${p.name}`:'?'),
+          h('span',{className:'hustle-tag'},hp.tag),
+          h('span',{style:{fontSize:13,color:'var(--text2)',flex:1}},hp.note||''),
+          h('button',{className:'btn btn-sm btn-dark',style:{color:'var(--red)',padding:'4px 10px'},onClick:()=>remove(hp)},'✕'))}),
+      h('button',{className:'btn btn-dark',style:{width:'100%',marginTop:14},onClick:onClose},'Done')));
+}
+
 // === POST-GAME STAT EDITOR ===
 // Counted stats are written straight to playerStats. Field goals come from the shot chart, so a
 // corrected FG line is stored as a difference under games/{id}/fgAdj/{pid} = {m2,a2,m3,a3}.
@@ -1369,6 +1415,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
   const [showReconcile,setShowReconcile]=useState(false);
   const [showEdit,setShowEdit]=useState(false);
   const [showBook,setShowBook]=useState(false);
+  const [showHustleEdit,setShowHustleEdit]=useState(false);
   if(!game)return h('div',{className:'empty'},'Game not found');
   const team=calcTeamStats(game);
   const leaders=getStatLeaders(game,roster);
@@ -1401,6 +1448,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
       h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 Download XLS'),
       h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowReconcile(true)},'📋 Reconcile'),
       game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowEdit(true)},'✏️ Edit Stats'),
+      game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowHustleEdit(true)},'⚡ Hustle Plays'),
       h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowBook(true)},game.scorebookAt?'📎 Scorebook ✓':'📎 Scorebook')),
     h('div',{ref:reportRef,className:'card',style:{padding:24}},
       h('div',{style:{textAlign:'center',marginBottom:24}},
@@ -1432,6 +1480,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
         h(GameGoals,{game,gameId,editable:false}))),
     showReconcile&&h(ScoreBookReconcile,{gameId,game,roster,onClose:()=>setShowReconcile(false)}),
     showEdit&&h(StatEditor,{gameId,game,roster,onClose:()=>setShowEdit(false)}),
+    showHustleEdit&&h(HustleEditor,{gameId,game,roster,onClose:()=>setShowHustleEdit(false)}),
     showBook&&h(ScorebookPhoto,{gameId,game,onClose:()=>setShowBook(false)}));
 }
 
@@ -1687,6 +1736,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
   const [period,setPeriod]=useState('all');
   const [showEdit,setShowEdit]=useState(false);
   const [showBook,setShowBook]=useState(false);
+  const [showHustleEdit,setShowHustleEdit]=useState(false);
   if(!game)return h('div',{className:'empty'},'Game not found');
   const qs=periodQs(period);
   const team=calcTeamStats(game);const leaders=getStatLeaders(game,roster,qs);
@@ -1712,6 +1762,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
       h('button',{className:'btn btn-dark btn-sm',onClick:exportImage},'📸 Image'),
       h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 XLS'),
       game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowEdit(true)},'✏️ Edit Stats'),
+      game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowHustleEdit(true)},'⚡ Hustle Plays'),
       h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowBook(true)},game.scorebookAt?'📎 Scorebook ✓':'📎 Scorebook')),
     h('div',{ref:reportRef,className:'card',style:{padding:20}},
       // Score header
@@ -1758,6 +1809,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
       h('div',{className:'report-section'},h('h3',null,'🎯 Game Goals'),
         h(GameGoals,{game,gameId,editable:false}))),
     showEdit&&h(StatEditor,{gameId,game,roster,onClose:()=>setShowEdit(false)}),
+    showHustleEdit&&h(HustleEditor,{gameId,game,roster,onClose:()=>setShowHustleEdit(false)}),
     showBook&&h(ScorebookPhoto,{gameId,game,onClose:()=>setShowBook(false)}));
 }
 
