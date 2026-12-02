@@ -132,6 +132,17 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .period-toggle button.active{background:var(--blue);border-color:var(--blue);color:#fff}
 .period-toggle .pt-gap{width:6px}
 .period-note{font-size:11px;color:var(--orange);background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);border-radius:6px;padding:6px 10px;margin:0 0 10px}
+.edit-table{width:100%;border-collapse:collapse;font-size:12px;text-align:center}
+.edit-table th{font-size:10px;padding:4px 2px;color:var(--text2);letter-spacing:0.06em}
+.edit-table td{padding:3px 2px;border-top:1px solid var(--border)}
+.edit-table td.pl{text-align:left;font-weight:600;white-space:nowrap;padding-right:6px}
+.edit-table input,.edit-team input{width:40px;padding:6px 2px;text-align:center;font-size:14px;font-weight:600;border-radius:6px;border:1px solid var(--border);background:var(--card2);color:var(--text)}
+.edit-table input.changed,.edit-team input.changed{border-color:var(--orange);background:rgba(245,158,11,.15);color:var(--orange)}
+.edit-table .grp{border-left:2px solid var(--border)}
+.edit-team{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 4px}
+.edit-team label{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--text2);font-weight:700;letter-spacing:0.06em}
+.edit-team input{width:56px}
+.edited-tag{font-size:11px;color:var(--orange);text-align:center;margin:0 0 12px}
 .coach-section{margin-bottom:20px}
 .coach-section h3{font-family:'Archivo',sans-serif;font-size:12px;color:var(--blue);text-transform:uppercase;letter-spacing:0.22em;font-weight:700;margin-bottom:10px}
 
@@ -233,7 +244,9 @@ function PeriodToggle({value,onChange,showOT}){
 }
 // Games scored before per-quarter logging only know the quarter of shots and hustle plays
 function PeriodNote({game,period}){
-  if(period==='all'||!game||game.playerStatsQ)return null;
+  if(period==='all'||!game)return null;
+  if(game.statsEditedAt)return h('div',{className:'period-note'},'This game has post-game corrections. They apply to the full-game totals only; quarter and half views show the stats as they were recorded live.');
+  if(game.playerStatsQ)return null;
   const any=Object.values(game.playerStats||{}).some(p=>Object.values(p||{}).some(v=>v>0));
   if(!any)return null;
   return h('div',{className:'period-note'},'This game was scored before quarter tracking. Shots and hustle plays are split by quarter; FT, REB, AST, STL, BLK, TO and PF only exist as full-game totals, so they show 0 here.');
@@ -243,8 +256,12 @@ const gameHasOT=game=>game.quarter===5||objToArr(game.shots).some(s=>s.quarter==
 // === STAT CALCULATIONS ===
 function calcPlayerStats(game,pid,qs){
   const shots=objToArr(game.shots).filter(s=>s.pid===pid&&inQs(s.quarter,qs));
-  const fgm=shots.filter(s=>s.made).length,fga=shots.length;
-  const tpm=shots.filter(s=>s.made&&s.is3).length,tpa=shots.filter(s=>s.is3).length;
+  let fgm=shots.filter(s=>s.made).length,fga=shots.length;
+  let tpm=shots.filter(s=>s.made&&s.is3).length,tpa=shots.filter(s=>s.is3).length;
+  // Post-game field goal corrections (full game only; these shots are not on the shot chart)
+  const adj=!qs&&game.fgAdj?.[pid];
+  if(adj){tpm=Math.max(0,tpm+(adj.m3||0));tpa=Math.max(tpm,tpa+(adj.a3||0));
+    fgm=Math.max(tpm,fgm+(adj.m2||0)+(adj.m3||0));fga=Math.max(fgm,fga+(adj.a2||0)+(adj.a3||0))}
   let p;
   if(qs){p={};qs.forEach(q=>{const qp=game.playerStatsQ?.['q'+q]?.[pid];if(qp)Object.keys(qp).forEach(k=>{p[k]=(p[k]||0)+(qp[k]||0)})})}
   else p=(game.playerStats||{})[pid]||{};
@@ -1200,11 +1217,80 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
         h('button',{className:'btn btn-blue',style:{width:'100%'},onClick:onClose},'Done'))));
 }
 
+// === POST-GAME STAT EDITOR ===
+// Counted stats are written straight to playerStats. Field goals come from the shot chart, so a
+// corrected FG line is stored as a difference under games/{id}/fgAdj/{pid} = {m2,a2,m3,a3}.
+const EDIT_COLS=[['m2','2PM'],['a2','2PA'],['m3','3PM'],['a3','3PA'],['ftm','FTM'],['fta','FTA'],['reb','REB'],['ast','AST'],['stl','STL'],['blk','BLK'],['to','TO'],['foul','PF']];
+const TEAM_EDIT=[['oppScore','OPP SCORE'],['teamOreb','OREB'],['oppFta','OPP FT ATT'],['oppOreb','OPP OREB'],['oppDreb','OPP DREB'],['kills','KILLS'],['energyRating','ENERGY 0-3']];
+function chartedFG(game,pid){
+  const sh=objToArr(game.shots).filter(s=>s.pid===pid);
+  const m3=sh.filter(s=>s.made&&s.is3).length,a3=sh.filter(s=>s.is3).length;
+  return {m2:sh.filter(s=>s.made).length-m3,a2:sh.length-a3,m3,a3};
+}
+function EditedTag({game}){
+  if(!game.statsEditedAt)return null;
+  const fg=Object.values(game.fgAdj||{}).some(a=>Object.values(a||{}).some(v=>v));
+  return h('div',{className:'edited-tag'},'✏️ Stats corrected after the game'+(fg?' · box score includes field goal corrections that are not on the shot chart':''));
+}
+function StatEditor({gameId,game,roster,onClose}){
+  const pids=toArr(game.activePlayers);
+  const orig=useMemo(()=>{const o={};pids.forEach(pid=>{const s=calcPlayerStats(game,pid);
+    o[pid]={m2:s.fgm-s.tpm,a2:s.fga-s.tpa,m3:s.tpm,a3:s.tpa,ftm:s.ftm,fta:s.fta,reb:s.reb,ast:s.ast,stl:s.stl,blk:s.blk,to:s.to,foul:s.foul}});return o},[]);
+  const origTeam=useMemo(()=>{const o={};TEAM_EDIT.forEach(([k])=>{o[k]=game[k]||0});return o},[]);
+  const [vals,setVals]=useState(orig);
+  const [team,setTeam]=useState(origTeam);
+  const [err,setErr]=useState(null);
+  const num=v=>{const n=parseInt(v,10);return isNaN(n)||n<0?0:Math.min(n,999)};
+  const pts=v=>v.m2*2+v.m3*3+v.ftm;
+  const rowChanged=pid=>EDIT_COLS.some(([k])=>vals[pid][k]!==orig[pid][k]);
+  const nChanged=pids.reduce((a,pid)=>a+EDIT_COLS.filter(([k])=>vals[pid][k]!==orig[pid][k]).length,0)+TEAM_EDIT.filter(([k])=>team[k]!==origTeam[k]).length;
+  const teamPts=pids.reduce((a,pid)=>a+pts(vals[pid]),0);
+  const save=()=>{
+    for(const pid of pids){const v=vals[pid],p=roster.find(r=>r.id===pid),who='#'+(p?.number||'?')+' '+(p?.name||'');
+      if(v.m2>v.a2){setErr(who+': 2PM cannot be more than 2PA');return}
+      if(v.m3>v.a3){setErr(who+': 3PM cannot be more than 3PA');return}
+      if(v.ftm>v.fta){setErr(who+': FTM cannot be more than FTA');return}}
+    if(team.energyRating>3){setErr('Energy is rated 0 to 3');return}
+    pids.forEach(pid=>{if(!rowChanged(pid))return;const v=vals[pid],cur=game.playerStats?.[pid]||{};
+      db.ref(`games/${gameId}/playerStats/${pid}`).set({...cur,ftm:v.ftm,ftx:v.fta-v.ftm,reb:v.reb,ast:v.ast,stl:v.stl,blk:v.blk,to:v.to,foul:v.foul});
+      const c=chartedFG(game,pid),adj={m2:v.m2-c.m2,a2:v.a2-c.a2,m3:v.m3-c.m3,a3:v.a3-c.a3};
+      db.ref(`games/${gameId}/fgAdj/${pid}`).set(Object.values(adj).some(x=>x)?adj:null)});
+    TEAM_EDIT.forEach(([k])=>{if(team[k]!==origTeam[k])db.ref(`games/${gameId}/${k}`).set(team[k])});
+    if(nChanged>0)db.ref(`games/${gameId}/statsEditedAt`).set(Date.now());
+    onClose();
+  };
+  const inp=(value,was,onChange)=>h('input',{type:'number',inputMode:'numeric',min:0,value,className:value!==was?'changed':'',
+    onFocus:e=>e.target.select(),onChange:e=>{setErr(null);onChange(num(e.target.value))}});
+  return h('div',{style:{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,.85)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:12}},
+    h('div',{className:'card stat-editor',style:{maxWidth:820,width:'100%',maxHeight:'94vh',overflow:'auto',padding:18},onClick:e=>e.stopPropagation()},
+      h('h3',{style:{marginBottom:4}},'✏️ Edit Stats — vs '+game.opponent),
+      h('div',{style:{fontSize:12,color:'var(--text2)',marginBottom:12}},'Type the correct number in any box. Points update from 2s, 3s and free throws. Changed boxes turn orange; nothing is saved until you tap Save.'),
+      h('div',{style:{overflowX:'auto',WebkitOverflowScrolling:'touch'}},
+        h('table',{className:'edit-table'},
+          h('thead',null,h('tr',null,h('th',{style:{textAlign:'left'}},'PLAYER'),h('th',null,'PTS'),
+            EDIT_COLS.map(([k,l])=>h('th',{key:k,className:k==='m2'||k==='ftm'||k==='reb'?'grp':''},l)))),
+          h('tbody',null,pids.map(pid=>{const p=roster.find(r=>r.id===pid),v=vals[pid];
+            return h('tr',{key:pid},
+              h('td',{className:'pl'},'#'+(p?.number||'?')+' '+(p?.name?.split(' ')[0]||'')),
+              h('td',{style:{fontWeight:800,color:pts(v)!==pts(orig[pid])?'var(--orange)':'var(--blue)'}},pts(v)),
+              EDIT_COLS.map(([k])=>h('td',{key:k,className:k==='m2'||k==='ftm'||k==='reb'?'grp':''},
+                inp(v[k],orig[pid][k],n=>setVals(x=>({...x,[pid]:{...x[pid],[k]:n}}))))))})))),
+      h('div',{style:{fontWeight:700,fontSize:12,letterSpacing:'0.1em',color:'var(--text2)',marginTop:14}},'TEAM & OPPONENT'),
+      h('div',{className:'edit-team'},TEAM_EDIT.map(([k,l])=>h('label',{key:k},l,inp(team[k],origTeam[k],n=>setTeam(x=>({...x,[k]:n})))))),
+      h('div',{style:{fontSize:13,margin:'10px 0',fontWeight:700}},'Final after changes: Shorewood '+teamPts+' — '+game.opponent+' '+team.oppScore),
+      h('div',{style:{fontSize:11,color:'var(--text2)',marginBottom:10}},'Field goals you add or remove here change the box score and points but do not add or remove dots on the shot chart. Corrections apply to full-game totals, not to the quarter and half views.'),
+      err&&h('div',{style:{padding:10,background:'rgba(239,68,68,.15)',borderRadius:8,color:'var(--red)',fontSize:13,marginBottom:10}},err),
+      h('div',{style:{display:'flex',gap:8}},
+        h('button',{className:'btn btn-dark',style:{flex:1},onClick:onClose},'Cancel'),
+        h('button',{className:'btn btn-blue',style:{flex:1,opacity:nChanged?1:.5},disabled:!nChanged,onClick:save},nChanged?'Save '+nChanged+' Change'+(nChanged>1?'s':''):'No Changes'))));
+}
+
 // === POST-GAME REPORT ===
 function PostGameReport({gameId,games,roster,onSnapshot}){
   const game=games[gameId];
   const reportRef=useRef(null);
   const [showReconcile,setShowReconcile]=useState(false);
+  const [showEdit,setShowEdit]=useState(false);
   if(!game)return h('div',{className:'empty'},'Game not found');
   const team=calcTeamStats(game);
   const leaders=getStatLeaders(game,roster);
@@ -1235,7 +1321,8 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
       h('button',{className:'btn btn-blue btn-sm',style:{fontWeight:700},onClick:()=>onSnapshot&&onSnapshot(gameId)},'📊 SNAPSHOT'),
       h('button',{className:'btn btn-dark btn-sm',onClick:exportImage},'📸 Save as Image'),
       h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 Download XLS'),
-      h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowReconcile(true)},'📋 Reconcile')),
+      h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowReconcile(true)},'📋 Reconcile'),
+      game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowEdit(true)},'✏️ Edit Stats')),
     h('div',{ref:reportRef,className:'card',style:{padding:24}},
       h('div',{style:{textAlign:'center',marginBottom:24}},
         h('div',{style:{fontFamily:'Archivo',fontSize:12,color:'var(--blue)',fontWeight:700,letterSpacing:'0.22em',textTransform:'uppercase',marginBottom:4}},'Shorewood Hoops'),
@@ -1247,6 +1334,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
           h('span',null,game.oppScore||0)),
         h('div',{style:{fontSize:12,color:team.pts>(game.oppScore||0)?'var(--green)':'var(--red)',fontWeight:700,marginTop:4}},
           team.pts>(game.oppScore||0)?'WIN':team.pts<(game.oppScore||0)?'LOSS':'TIE')),
+      h(EditedTag,{game}),
       h('div',{className:'report-section'},h('h3',null,'🏆 Stat Leaders'),
         leaderItems.map(l=>h('div',{key:l.label,className:'leader-row'},
           h('div',null,h('span',{style:{fontSize:12,color:'var(--text2)',marginRight:8}},l.label),
@@ -1263,7 +1351,8 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
         h('div',{className:'compelling-stat'},compelling)),
       h('div',{className:'report-section',style:{marginTop:16}},h('h3',null,'🎯 Game Goals'),
         h(GameGoals,{game,gameId,editable:false}))),
-    showReconcile&&h(ScoreBookReconcile,{gameId,game,roster,onClose:()=>setShowReconcile(false)}));
+    showReconcile&&h(ScoreBookReconcile,{gameId,game,roster,onClose:()=>setShowReconcile(false)}),
+    showEdit&&h(StatEditor,{gameId,game,roster,onClose:()=>setShowEdit(false)}));
 }
 
 // === ROSTER SCREEN ===
@@ -1516,6 +1605,7 @@ function GameReportsList({games,roster,onView,onSnapshot}){
 function FullGameReport({gameId,games,roster,onSnapshot}){
   const game=games[gameId];const reportRef=useRef(null);
   const [period,setPeriod]=useState('all');
+  const [showEdit,setShowEdit]=useState(false);
   if(!game)return h('div',{className:'empty'},'Game not found');
   const qs=periodQs(period);
   const team=calcTeamStats(game);const leaders=getStatLeaders(game,roster,qs);
@@ -1539,7 +1629,8 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
     h('div',{style:{display:'flex',gap:8,marginBottom:16,flexWrap:'wrap'}},
       onSnapshot&&h('button',{className:'btn btn-blue btn-sm',style:{fontWeight:700},onClick:()=>onSnapshot(gameId)},'📊 SNAPSHOT'),
       h('button',{className:'btn btn-dark btn-sm',onClick:exportImage},'📸 Image'),
-      h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 XLS')),
+      h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 XLS'),
+      game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowEdit(true)},'✏️ Edit Stats')),
     h('div',{ref:reportRef,className:'card',style:{padding:20}},
       // Score header
       h('div',{style:{textAlign:'center',marginBottom:20}},
@@ -1552,6 +1643,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
           h('span',null,game.oppScore||0)),
         h('div',{style:{fontSize:12,color:team.pts>(game.oppScore||0)?'var(--green)':'var(--red)',fontWeight:700,marginTop:4}},
           team.pts>(game.oppScore||0)?'WIN':team.pts<(game.oppScore||0)?'LOSS':'TIE')),
+      h(EditedTag,{game}),
       // Quarter / half filter (shot chart, box score, stat leaders, hustle plays)
       h(PeriodToggle,{value:period,onChange:setPeriod,showOT:gameHasOT(game)}),
       h(PeriodNote,{game,period}),
@@ -1582,7 +1674,8 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
         h('div',{className:'compelling-stat'},compelling)),
       // Game Goals
       h('div',{className:'report-section'},h('h3',null,'🎯 Game Goals'),
-        h(GameGoals,{game,gameId,editable:false}))));
+        h(GameGoals,{game,gameId,editable:false}))),
+    showEdit&&h(StatEditor,{gameId,game,roster,onClose:()=>setShowEdit(false)}));
 }
 
 function SeasonOverview({roster,games}){
