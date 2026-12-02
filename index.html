@@ -1140,7 +1140,7 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
           headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
           body:JSON.stringify({
             model:'claude-sonnet-5-5',
-            max_tokens:2000,
+            max_tokens:8000,
             messages:[{role:'user',content:[
               {type:'image',source:{type:'base64',media_type:mediaType,data:b64}},
               {type:'text',text:'This is a photo of an NFHS high school basketball scorebook page. Extract the individual player stats for the HOME team (Shorewood). The active players are: '+rosterInfo+'.\n\nFor each player, extract: jersey number, field goals made (FGM), field goals attempted (FGA), free throws made (FTM), free throws attempted (FTA), personal fouls (PF), and total points (PTS). Also extract rebounds (REB), assists (AST), steals (STL), blocks (BLK), turnovers (TO) if visible.\n\nReturn ONLY valid JSON in this exact format, no other text:\n{"players":[{"number":"5","pts":12,"fgm":4,"fga":8,"ftm":4,"fta":5,"foul":2,"reb":3,"ast":2,"stl":1,"blk":0,"to":2}]}\n\nMatch jersey numbers to the roster. If a stat is not visible or unclear, use null for that field. Do your best with handwriting.'}
@@ -1149,10 +1149,15 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
         });
         if(!resp.ok){const err=await resp.text();throw new Error('API error '+resp.status+': '+err)}
         const data=await resp.json();
-        const text=data.content?.[0]?.text||'';
+        // Current models can put a thinking block first, so read every text block rather than content[0]
+        const text=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text||'').join('\n');
+        if(data.stop_reason==='refusal')throw new Error('Claude declined to read this photo. Try a clearer, straight-on picture of the scorebook page.');
         const jsonMatch=text.match(/\{[\s\S]*\}/);
-        if(!jsonMatch)throw new Error('Could not parse response');
-        const parsed=JSON.parse(jsonMatch[0]);
+        if(!jsonMatch)throw new Error(data.stop_reason==='max_tokens'?'The reading ran out of room before it finished. Try again.'
+          :'Could not find the stats in the response'+(text?': "'+text.slice(0,160)+'"':' (no text came back; stop reason: '+(data.stop_reason||'unknown')+')'));
+        let parsed;
+        try{parsed=JSON.parse(jsonMatch[0])}catch(pe){throw new Error('The response was not valid JSON: "'+jsonMatch[0].slice(0,160)+'"')}
+        if(!Array.isArray(parsed.players))throw new Error('The response had no player list');
         setOcrData(parsed);
         setStep('reconcile');
       }catch(err){
