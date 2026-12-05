@@ -1004,7 +1004,7 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
         const rosterInfo=pids.map(pid=>{const p=roster.find(r=>r.id===pid);return p?'#'+p.number+' '+p.name:'?'}).join(', ');
         const resp=await fetch('https://api.anthropic.com/v1/messages',{
           method:'POST',
-          headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+          headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2025-04-01','anthropic-dangerous-direct-browser-access':'true'},
           body:JSON.stringify({
             model:'claude-sonnet-5-5',
             max_tokens:2000,
@@ -1016,8 +1016,10 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
         });
         if(!resp.ok){const err=await resp.text();throw new Error('API error '+resp.status+': '+err)}
         const data=await resp.json();
-        const text=data.content?.[0]?.text||'';
-        console.log('OCR raw response:',text);
+        console.log('OCR full response:',JSON.stringify(data.content?.map(c=>({type:c.type,text:c.text?.substring(0,100)}))));
+        const textBlock=data.content?.find(c=>c.type==='text');
+        const text=textBlock?.text||'';
+        console.log('OCR text:',text.substring(0,300));
         // Try to extract JSON from code fences first, then bare JSON
         let jsonStr=null;
         const fenceMatch=text.match(/```(?:json)?\s*([\s\S]*?)```/);
