@@ -1007,7 +1007,7 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
           headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
           body:JSON.stringify({
             model:'claude-sonnet-5-5',
-            max_tokens:2000,
+            max_tokens:4096,
             messages:[{role:'user',content:[
               {type:'image',source:{type:'base64',media_type:mediaType,data:b64}},
               {type:'text',text:'This is a photo of an NFHS high school basketball scorebook page. Extract the individual player stats for the HOME team (Shorewood). The active players are: '+rosterInfo+'.\n\nFor each player, extract: jersey number, field goals made (FGM), field goals attempted (FGA), free throws made (FTM), free throws attempted (FTA), personal fouls (PF), and total points (PTS). Also extract rebounds (REB), assists (AST), steals (STL), blocks (BLK), turnovers (TO) if visible.\n\nReturn ONLY valid JSON in this exact format, no other text:\n{"players":[{"number":"5","pts":12,"fgm":4,"fga":8,"ftm":4,"fta":5,"foul":2,"reb":3,"ast":2,"stl":1,"blk":0,"to":2}]}\n\nMatch jersey numbers to the roster. If a stat is not visible or unclear, use null for that field. Do your best with handwriting.'}
