@@ -1004,7 +1004,7 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
         const rosterInfo=pids.map(pid=>{const p=roster.find(r=>r.id===pid);return p?'#'+p.number+' '+p.name:'?'}).join(', ');
         const resp=await fetch('https://api.anthropic.com/v1/messages',{
           method:'POST',
-          headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2025-04-01','anthropic-dangerous-direct-browser-access':'true'},
+          headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2024-10-22','anthropic-dangerous-direct-browser-access':'true'},
           body:JSON.stringify({
             model:'claude-sonnet-5-5',
             max_tokens:2000,
