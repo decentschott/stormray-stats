@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sw-hoops-v21';
+const CACHE_NAME = 'sw-hoops-v13';
 const ASSETS = [
   './',
   './index.html',
@@ -16,10 +16,7 @@ self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE_NAME).then(cache => {
       return Promise.allSettled(
-        // The app page itself is always fetched fresh from the server (never from the browser's
-        // HTTP cache), so a new version is not replaced by a stale copy during an update.
-        ASSETS.map(url => cache.add(url.startsWith('./') ? new Request(url, { cache: 'reload' }) : url)
-          .catch(err => console.warn('Cache skip:', url, err)))
+        ASSETS.map(url => cache.add(url).catch(err => console.warn('Cache skip:', url, err)))
       );
     }).then(() => self.skipWaiting())
   );
@@ -60,26 +57,6 @@ self.addEventListener('fetch', e => {
         }).catch(() => new Response('', { status: 408 }));
       })
     );
-    return;
-  }
-
-  // The app page: network-first so every open gets the latest version when online.
-  // Falls back to the saved copy when offline or when the network takes more than 3 seconds.
-  if (e.request.mode === 'navigate') {
-    e.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const saved = async () => (await cache.match(e.request, { ignoreSearch: true })) || (await cache.match('./index.html'));
-      try {
-        const fresh = await Promise.race([
-          fetch(e.request.url, { cache: 'no-cache' }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
-        ]);
-        if (fresh && fresh.ok) { cache.put(e.request.url, fresh.clone()); return fresh; }
-        return (await saved()) || fresh;
-      } catch (err) {
-        return (await saved()) || new Response('Offline', { status: 503 });
-      }
-    })());
     return;
   }
 
