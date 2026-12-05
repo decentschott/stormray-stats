@@ -1230,118 +1230,209 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
   };
   const matchColor=(m)=>m==='match'?'var(--green)':m==='close'?'var(--orange)':'var(--red)';
 
+  const STAT_COLS=['pts','fgm','fga','ftm','fta','reb','ast','stl','blk','to','foul'];
+  const STAT_LABELS={pts:'PTS',fgm:'FGM',fga:'FGA',ftm:'FTM',fta:'FTA',reb:'REB',ast:'AST',stl:'STL',blk:'BLK',to:'TO',foul:'PF'};
+  const WRITEABLE=new Set(['ast','stl','blk','to','foul','ftm','fta']);
+  const READONLY_NOTE={pts:'Shot-chart based',fgm:'Shot-chart based',fga:'Shot-chart based',reb:'OFF+DEF totals'};
+
+  // Build list of players with discrepancies for the card UI
+  const discrepPlayers=useMemo(()=>{
+    if(!ocrData)return[];
+    return pids.map(pid=>{
+      const p=roster.find(r=>r.id===pid);
+      const app=appStats[pid];
+      const bookPlayer=ocrData.players?.find(bp=>String(bp.number)===String(p?.number));
+      if(!bookPlayer)return null;
+      const diffs=[];
+      STAT_COLS.forEach(col=>{
+        const appVal=app[col]||0;
+        const bookVal=bookPlayer[col];
+        const m=getMatch(appVal,bookVal);
+        if(m!=='match'&&m!=='unknown')diffs.push({col,appVal,bookVal,match:m,writeable:WRITEABLE.has(col)});
+      });
+      if(diffs.length===0)return null;
+      return{pid,player:p,app,bookPlayer,diffs};
+    }).filter(Boolean);
+  },[ocrData,appStats,pids,roster]);
+
+  const [cardIdx,setCardIdx]=useState(0);
+  const [editing,setEditing]=useState(null); // {pid__col: editValue}
+  const [touchStart,setTouchStart]=useState(null);
+
   const applyFixes=()=>{
-    const writeable=['ast','stl','blk','to','foul','ftm'];
     Object.entries(resolved).forEach(([key,val])=>{
       const [pid,stat]=key.split('__');
-      if(writeable.includes(stat)){
+      if(WRITEABLE.has(stat)){
         db.ref('games/'+gameId+'/playerStats/'+pid+'/'+stat).set(val);
       }
     });
     setStep('done');
   };
 
-  const STAT_COLS=['pts','fgm','fga','ftm','fta','reb','ast','stl','blk','to','foul'];
-  const STAT_LABELS=['PTS','FGM','FGA','FTM','FTA','REB','AST','STL','BLK','TO','PF'];
-  const WRITEABLE=new Set(['ast','stl','blk','to','foul','ftm','fta']);
+  const handleSwipe=(e)=>{
+    if(!touchStart)return;
+    const diff=touchStart-e.changedTouches[0].clientX;
+    if(Math.abs(diff)>50){
+      if(diff>0&&cardIdx<discrepPlayers.length-1)setCardIdx(i=>i+1);
+      if(diff<0&&cardIdx>0)setCardIdx(i=>i-1);
+    }
+    setTouchStart(null);
+  };
 
-  return h('div',{style:{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,.85)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16},onClick:onClose},
-    h('div',{className:'card',style:{maxWidth:720,width:'100%',maxHeight:'90vh',overflow:'auto',padding:20},onClick:e=>e.stopPropagation()},
-      h('h3',{style:{marginBottom:12}},'📋 Scorebook Reconciliation'),
+  // Count how many discrepancies are resolved
+  const resolvedCount=Object.keys(resolved).length;
+  const totalDiscreps=discrepPlayers.reduce((s,dp)=>s+dp.diffs.filter(d=>d.writeable).length,0);
 
-      step==='capture'&&h('div',null,
-        image&&h('img',{src:image,style:{width:'100%',borderRadius:8,marginBottom:12}}),
-        error&&h('div',{style:{padding:12,background:'rgba(239,68,68,.15)',borderRadius:8,color:'var(--red)',fontSize:13,marginBottom:12}},error),
-        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:12}},'Take a photo of the official scorebook or select from your camera roll.'),
-        h('div',{style:{fontSize:12,color:'var(--text2)',marginBottom:12}},'The photo is saved with this game so you can pull it up later.'),
-        attachMsg&&h('div',{style:{fontSize:12,color:attachMsg.startsWith('⚠')?'var(--orange)':'var(--green)',marginBottom:12}},attachMsg),
-        h('input',{ref:fileRef,type:'file',accept:'image/*',
-          style:{display:'none'},onChange:handleCapture}),
-        h('button',{className:'btn btn-blue',style:{width:'100%',padding:'14px',fontSize:16,marginBottom:8},
-          onClick:()=>fileRef.current?.click()},'📷 Capture Scorebook Photo'),
-        attached&&attached.img&&h('button',{className:'btn btn-dark',style:{width:'100%',padding:'12px',marginBottom:8},
-          onClick:()=>runOcr(attached.img,'image/jpeg')},'📎 Use the photo already attached'),
-        h('button',{className:'btn btn-dark',style:{width:'100%'},onClick:onClose},'Cancel')),
+  return h('div',{style:{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,.92)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:0},onClick:onClose},
+    h('div',{style:{width:'100%',height:'100%',maxWidth:480,display:'flex',flexDirection:'column',padding:'16px 16px env(safe-area-inset-bottom,16px)'},onClick:e=>e.stopPropagation()},
 
-      step==='loading'&&h('div',{style:{textAlign:'center',padding:40}},
-        h('div',{style:{fontSize:36,marginBottom:16}},'🔍'),
-        h('div',{style:{fontWeight:700,marginBottom:8}},'Reading scorebook...'),
-        h('div',{style:{fontSize:13,color:'var(--text2)'}},'Claude is extracting stats from the photo. This may take a few seconds.')),
+      // === CAPTURE STEP ===
+      step==='capture'&&h('div',{style:{flex:1,display:'flex',flexDirection:'column',justifyContent:'center',gap:12}},
+        h('h3',{style:{textAlign:'center',fontFamily:'Anton',fontSize:22,letterSpacing:1}},'SCOREBOOK RECONCILIATION'),
+        image&&h('img',{src:image,style:{width:'100%',borderRadius:12,maxHeight:200,objectFit:'cover'}}),
+        error&&h('div',{style:{padding:12,background:'rgba(239,68,68,.15)',borderRadius:10,color:'var(--red)',fontSize:13}},error),
+        h('div',{style:{fontSize:13,color:'var(--text2)',textAlign:'center'}},'Take a photo of the official scorebook or select from your camera roll.'),
+        attachMsg&&h('div',{style:{fontSize:12,color:attachMsg.startsWith('⚠')?'var(--orange)':'var(--green)',textAlign:'center'}},attachMsg),
+        h('input',{ref:fileRef,type:'file',accept:'image/*',capture:'environment',style:{display:'none'},onChange:handleCapture}),
+        h('input',{ref:el=>{if(el)fileRef._libraryRef=el},type:'file',accept:'image/*',style:{display:'none'},onChange:handleCapture}),
+        h('button',{className:'btn btn-blue',style:{width:'100%',padding:'16px',fontSize:16},
+          onClick:()=>fileRef.current?.click()},'📷 Take a Photo'),
+        h('button',{className:'btn',style:{width:'100%',padding:'16px',fontSize:16,background:'var(--card2)',color:'var(--text)',border:'1px solid var(--border)'},
+          onClick:()=>fileRef._libraryRef?.click()},'🖼️ Upload from Photos'),
+        attached&&attached.img&&h('button',{className:'btn btn-dark',style:{width:'100%',padding:'14px'},
+          onClick:()=>runOcr(attached.img,'image/jpeg')},'📎 Use Attached Photo'),
+        h('button',{className:'btn btn-dark',style:{width:'100%',padding:'14px'},onClick:onClose},'Cancel')),
 
-      step==='reconcile'&&ocrData&&h('div',null,
-        attachMsg&&h('div',{style:{fontSize:12,color:attachMsg.startsWith('⚠')?'var(--orange)':'var(--green)',marginBottom:8}},attachMsg),
-        h('div',{style:{fontSize:12,color:'var(--text2)',marginBottom:8}},'🟢 Match  🟡 Off by 1  🔴 Mismatch — Tap a colored cell to toggle between app & book values.'),
-        h('div',{style:{fontSize:11,color:'var(--text2)',marginBottom:12,fontStyle:'italic'}},'Note: FGM/FGA/3PT/PTS are shot-chart based and REB is the total of offensive and defensive rebounds; these are shown for reference only (use Edit Stats to change them). FT, AST, STL, BLK, TO, PF can be corrected here.'),
-        h('div',{style:{overflowX:'auto',WebkitOverflowScrolling:'touch'}},
-          h('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:11,textAlign:'center'}},
-            h('thead',null,h('tr',{style:{borderBottom:'2px solid var(--border)'}},
-              h('th',{style:{textAlign:'left',padding:'4px 6px',fontSize:10}},'Player'),
-              h('th',{style:{padding:'4px 2px',fontSize:9}},'Src'),
-              ...STAT_LABELS.map(l=>h('th',{key:l,style:{padding:'4px 3px',fontSize:10}},l)))),
-            h('tbody',null,
-              pids.map(pid=>{
-                const p=roster.find(r=>r.id===pid);
-                const app=appStats[pid];
-                const bookPlayer=ocrData.players?.find(bp=>String(bp.number)===String(p?.number));
-                if(!bookPlayer)return h('tr',{key:pid,style:{borderBottom:'1px solid var(--border)'}},
-                  h('td',{style:{textAlign:'left',padding:'6px',fontWeight:600,fontSize:11}},'#'+(p?.number||'?')+' '+(p?.name||'?')),
-                  h('td',{colSpan:STAT_COLS.length+1,style:{color:'var(--text2)',fontStyle:'italic',padding:6}},'Not found in scorebook'));
+      // === LOADING STEP ===
+      step==='loading'&&h('div',{style:{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}},
+        h('div',{style:{fontSize:48,marginBottom:20}},'🔍'),
+        h('div',{style:{fontFamily:'Anton',fontSize:20,letterSpacing:1,marginBottom:8}},'READING SCOREBOOK'),
+        h('div',{style:{fontSize:13,color:'var(--text2)'}},'Extracting stats from the photo…')),
 
-                return [
-                  h('tr',{key:pid+'_app',style:{borderTop:'1px solid var(--border)'}},
-                    h('td',{rowSpan:2,style:{textAlign:'left',verticalAlign:'middle',padding:'4px 6px',fontWeight:600,fontSize:11}},'#'+(p?.number||'')+' '+(p?.name||'')),
-                    h('td',{style:{fontSize:9,color:'var(--blue)',fontWeight:700,padding:'2px'}},'APP'),
-                    ...STAT_COLS.map(col=>{
-                      const appVal=app[col]||0;
-                      const bookVal=bookPlayer[col];
-                      const m=getMatch(appVal,bookVal);
-                      const rKey=pid+'__'+col;
-                      const isResolved=resolved[rKey]!==undefined;
-                      const useBook=isResolved&&resolved[rKey]===bookVal;
-                      const canToggle=m!=='match'&&m!=='unknown'&&WRITEABLE.has(col);
-                      return h('td',{key:col,
-                        style:{padding:'3px 2px',
-                          background:m==='unknown'?'transparent':isResolved?(useBook?'rgba(239,68,68,.1)':'rgba(34,197,94,.15)'):
-                            m==='match'?'rgba(34,197,94,.08)':m==='close'?'rgba(245,158,11,.1)':'rgba(239,68,68,.1)',
-                          cursor:canToggle?'pointer':'default',
-                          fontWeight:!useBook?700:400,
-                          color:!useBook?'var(--text)':'var(--text2)'},
-                        onClick:()=>{if(canToggle){
-                          if(!isResolved||resolved[rKey]!==appVal)setResolved(r=>({...r,[rKey]:appVal}));
-                          else setResolved(r=>({...r,[rKey]:bookVal}));
-                        }}
-                      },appVal)})),
-                  h('tr',{key:pid+'_book'},
-                    h('td',{style:{fontSize:9,color:'var(--orange)',fontWeight:700,padding:'2px'}},'BOOK'),
-                    ...STAT_COLS.map(col=>{
-                      const appVal=app[col]||0;
-                      const bookVal=bookPlayer[col];
-                      const m=getMatch(appVal,bookVal);
-                      const rKey=pid+'__'+col;
-                      const isResolved=resolved[rKey]!==undefined;
-                      const useBook=isResolved&&resolved[rKey]===bookVal;
-                      const canToggle=m!=='match'&&m!=='unknown'&&WRITEABLE.has(col);
-                      return h('td',{key:col,
-                        style:{padding:'3px 2px',color:bookVal===null||bookVal===undefined?'var(--text2)':matchColor(m),
-                          fontWeight:useBook?700:400,
-                          cursor:canToggle?'pointer':'default'},
-                        onClick:()=>{if(canToggle){
-                          if(!isResolved||resolved[rKey]!==bookVal)setResolved(r=>({...r,[rKey]:bookVal}));
-                          else setResolved(r=>({...r,[rKey]:appVal}));
-                        }}
-                      },bookVal!==null&&bookVal!==undefined?bookVal:'—')}))
-                ];
-              }).flat()))),
-        h('div',{style:{display:'flex',gap:8,marginTop:16}},
-          h('button',{className:'btn btn-dark',style:{flex:1},onClick:onClose},'Dismiss'),
-          Object.keys(resolved).length>0&&h('button',{className:'btn btn-blue',style:{flex:1},onClick:applyFixes},
-            'Apply '+Object.keys(resolved).length+' Fix'+(Object.keys(resolved).length>1?'es':'')))),
+      // === RECONCILE STEP — CARD UI ===
+      step==='reconcile'&&ocrData&&(()=>{
+        // No discrepancies found
+        if(discrepPlayers.length===0)return h('div',{style:{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}},
+          h('div',{style:{fontSize:48,marginBottom:16}},'✅'),
+          h('div',{style:{fontFamily:'Anton',fontSize:22,letterSpacing:1,marginBottom:8}},'ALL STATS MATCH'),
+          h('div',{style:{fontSize:14,color:'var(--text2)',marginBottom:24,textAlign:'center'}},'The app and scorebook agree on everything.'),
+          h('button',{className:'btn btn-blue',style:{width:'100%',maxWidth:300,padding:'14px',fontSize:16},onClick:onClose},'Done'));
 
-      step==='done'&&h('div',{style:{textAlign:'center',padding:40}},
-        h('div',{style:{fontSize:36,marginBottom:16}},'✅'),
-        h('div',{style:{fontWeight:700,marginBottom:8}},'Stats Reconciled'),
-        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:16}},'Adjustable stats (FT, AST, STL, BLK, TO, PF) have been updated in Firebase. Shot-based stats (FG, 3PT, PTS) require manual shot edits if needed.'),
-        h('button',{className:'btn btn-blue',style:{width:'100%'},onClick:onClose},'Done'))));
+        const dp=discrepPlayers[Math.min(cardIdx,discrepPlayers.length-1)];
+        const p=dp.player;
+
+        return h('div',{style:{flex:1,display:'flex',flexDirection:'column'},
+          onTouchStart:e=>setTouchStart(e.touches[0].clientX),
+          onTouchEnd:handleSwipe},
+
+          // Header
+          h('div',{style:{textAlign:'center',marginBottom:12}},
+            h('div',{style:{fontFamily:'Anton',fontSize:20,letterSpacing:1,marginBottom:4}},'RECONCILE STATS'),
+            h('div',{style:{fontSize:12,color:'var(--text2)'}},'Player '+(cardIdx+1)+' of '+discrepPlayers.length+' with differences'),
+            // Progress dots
+            h('div',{style:{display:'flex',gap:6,justifyContent:'center',marginTop:8}},
+              discrepPlayers.map((_,i)=>{
+                const allResolved=discrepPlayers[i].diffs.filter(d=>d.writeable).every(d=>resolved[discrepPlayers[i].pid+'__'+d.col]!==undefined);
+                return h('div',{key:i,style:{width:i===cardIdx?20:8,height:8,borderRadius:4,
+                  background:allResolved?'var(--green)':i===cardIdx?'var(--blue)':'var(--border)',
+                  transition:'all .2s',cursor:'pointer'},onClick:()=>setCardIdx(i)});
+              }))),
+
+          // Player Card
+          h('div',{style:{flex:1,overflow:'auto',WebkitOverflowScrolling:'touch'}},
+            h('div',{className:'card',style:{padding:20,marginBottom:12,borderRadius:16,border:'2px solid var(--border)'}},
+              // Player name header
+              h('div',{style:{display:'flex',alignItems:'center',gap:12,marginBottom:16}},
+                h('div',{style:{width:44,height:44,borderRadius:22,background:'var(--blue)',display:'flex',alignItems:'center',justifyContent:'center',
+                  fontFamily:'Bebas Neue',fontSize:22,color:'#fff',flexShrink:0}},p?.number||'?'),
+                h('div',null,
+                  h('div',{style:{fontFamily:'Anton',fontSize:18,letterSpacing:.5}},p?.name||'Unknown'),
+                  h('div',{style:{fontSize:12,color:'var(--text2)'}},dp.diffs.length+' stat'+(dp.diffs.length>1?'s':'')+' differ'))),
+
+              // Stat rows
+              dp.diffs.map(d=>{
+                const rKey=dp.pid+'__'+d.col;
+                const isResolved=resolved[rKey]!==undefined;
+                const resolvedVal=resolved[rKey];
+                const isEditing=editing===rKey;
+                const isReadonly=!d.writeable;
+                const colorBg=d.match==='close'?'rgba(245,158,11,.08)':'rgba(239,68,68,.08)';
+
+                return h('div',{key:d.col,style:{padding:12,marginBottom:8,borderRadius:12,background:isResolved?'rgba(34,197,94,.06)':colorBg,
+                  border:'1px solid '+(isResolved?'var(--green)':d.match==='close'?'rgba(245,158,11,.25)':'rgba(239,68,68,.25)'),transition:'all .2s'}},
+
+                  // Stat label + readonly badge
+                  h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:10}},
+                    h('div',{style:{fontFamily:'Bebas Neue',fontSize:18,letterSpacing:1,color:isResolved?'var(--green)':d.match==='close'?'var(--orange)':'var(--red)'}},
+                      STAT_LABELS[d.col]+(isResolved?' ✓':'')),
+                    isReadonly&&h('div',{style:{fontSize:10,color:'var(--text2)',background:'var(--card2)',padding:'2px 8px',borderRadius:6}},READONLY_NOTE[d.col]||'Read-only')),
+
+                  // APP vs BOOK buttons
+                  !isEditing&&h('div',{style:{display:'flex',gap:8}},
+                    // APP button
+                    h('button',{style:{flex:1,padding:'12px 8px',borderRadius:10,border:'2px solid '+(isResolved&&resolvedVal===d.appVal?'var(--blue)':'var(--border)'),
+                      background:isResolved&&resolvedVal===d.appVal?'rgba(0,79,158,.15)':'var(--card2)',
+                      color:'var(--text)',cursor:isReadonly?'default':'pointer',opacity:isReadonly?.5:1,
+                      display:'flex',flexDirection:'column',alignItems:'center',gap:4,fontFamily:'inherit'},
+                      disabled:isReadonly,
+                      onClick:()=>{if(!isReadonly)setResolved(r=>({...r,[rKey]:d.appVal}))}},
+                      h('div',{style:{fontSize:10,color:'var(--blue)',fontWeight:700,textTransform:'uppercase',letterSpacing:1}},'App'),
+                      h('div',{style:{fontFamily:'Bebas Neue',fontSize:28}},d.appVal)),
+                    // BOOK button
+                    h('button',{style:{flex:1,padding:'12px 8px',borderRadius:10,border:'2px solid '+(isResolved&&resolvedVal===d.bookVal?'var(--orange)':'var(--border)'),
+                      background:isResolved&&resolvedVal===d.bookVal?'rgba(245,158,11,.12)':'var(--card2)',
+                      color:'var(--text)',cursor:isReadonly?'default':'pointer',opacity:isReadonly?.5:1,
+                      display:'flex',flexDirection:'column',alignItems:'center',gap:4,fontFamily:'inherit'},
+                      disabled:isReadonly,
+                      onClick:()=>{if(!isReadonly)setResolved(r=>({...r,[rKey]:d.bookVal}))}},
+                      h('div',{style:{fontSize:10,color:'var(--orange)',fontWeight:700,textTransform:'uppercase',letterSpacing:1}},'Book'),
+                      h('div',{style:{fontFamily:'Bebas Neue',fontSize:28}},d.bookVal!==null&&d.bookVal!==undefined?d.bookVal:'—')),
+                    // EDIT button
+                    !isReadonly&&h('button',{style:{width:44,padding:'12px 0',borderRadius:10,border:'2px solid '+(isResolved&&resolvedVal!==d.appVal&&resolvedVal!==d.bookVal?'var(--green)':'var(--border)'),
+                      background:isResolved&&resolvedVal!==d.appVal&&resolvedVal!==d.bookVal?'rgba(34,197,94,.12)':'var(--card2)',
+                      color:'var(--text2)',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'center',gap:4,fontFamily:'inherit',flexShrink:0},
+                      onClick:()=>setEditing(rKey)},
+                      h('div',{style:{fontSize:10,fontWeight:700,letterSpacing:1}},'✏️'),
+                      h('div',{style:{fontFamily:'Bebas Neue',fontSize:16}},'Edit'))),
+
+                  // EDIT mode — number input
+                  isEditing&&h('div',{style:{display:'flex',gap:8,alignItems:'center'}},
+                    h('input',{type:'number',autoFocus:true,defaultValue:resolvedVal!==undefined?resolvedVal:d.appVal,
+                      style:{flex:1,padding:'12px',borderRadius:10,border:'2px solid var(--blue)',background:'var(--card2)',color:'var(--text)',
+                        fontFamily:'Bebas Neue',fontSize:28,textAlign:'center',outline:'none'},
+                      onKeyDown:e=>{if(e.key==='Enter'){const v=parseInt(e.target.value,10);if(!isNaN(v)){setResolved(r=>({...r,[rKey]:v}));setEditing(null)}}}}),
+                    h('button',{className:'btn btn-blue',style:{padding:'12px 16px',borderRadius:10,fontSize:14},
+                      onClick:()=>{const inp=document.querySelector('input[type=number]');const v=parseInt(inp?.value,10);if(!isNaN(v)){setResolved(r=>({...r,[rKey]:v}));setEditing(null)}}},'Set'),
+                    h('button',{className:'btn btn-dark',style:{padding:'12px 12px',borderRadius:10,fontSize:14},
+                      onClick:()=>setEditing(null)},'✕')));
+              }))),
+
+          // Navigation + Apply
+          h('div',{style:{display:'flex',gap:8,paddingTop:12,flexShrink:0}},
+            h('button',{className:'btn btn-dark',style:{width:48,fontSize:18,padding:'12px 0'},disabled:cardIdx===0,
+              onClick:()=>setCardIdx(i=>i-1)},'‹'),
+            cardIdx<discrepPlayers.length-1?
+              h('button',{className:'btn btn-blue',style:{flex:1,padding:'14px',fontSize:15,fontWeight:700},
+                onClick:()=>setCardIdx(i=>i+1)},'Next Player →'):
+              (resolvedCount>0?
+                h('button',{className:'btn',style:{flex:1,padding:'14px',fontSize:15,fontWeight:700,background:'var(--green)',color:'#000',border:'none',borderRadius:10},
+                  onClick:applyFixes},'Apply '+resolvedCount+' Fix'+(resolvedCount>1?'es':'')):
+                h('button',{className:'btn btn-dark',style:{flex:1,padding:'14px',fontSize:15},onClick:onClose},'Done — No Changes')),
+            h('button',{className:'btn btn-dark',style:{width:48,fontSize:18,padding:'12px 0'},disabled:cardIdx>=discrepPlayers.length-1,
+              onClick:()=>setCardIdx(i=>i+1)},'›')),
+
+          // Skip / dismiss link
+          h('div',{style:{textAlign:'center',paddingTop:8}},
+            h('button',{style:{background:'none',border:'none',color:'var(--text2)',fontSize:12,cursor:'pointer',textDecoration:'underline'},
+              onClick:onClose},'Dismiss without changes')));
+      })(),
+
+      // === DONE STEP ===
+      step==='done'&&h('div',{style:{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}},
+        h('div',{style:{fontSize:48,marginBottom:16}},'✅'),
+        h('div',{style:{fontFamily:'Anton',fontSize:22,letterSpacing:1,marginBottom:8}},'STATS RECONCILED'),
+        h('div',{style:{fontSize:14,color:'var(--text2)',marginBottom:24,textAlign:'center',maxWidth:300}},'Writeable stats (FT, AST, STL, BLK, TO, PF) have been updated. Shot-based stats (FG, 3PT, PTS) need manual shot edits if needed.'),
+        h('button',{className:'btn btn-blue',style:{width:'100%',maxWidth:300,padding:'14px',fontSize:16},onClick:onClose},'Done'))));
 }
 
 // === HUDL STATS IMPORT (reconcile a finished game against a Hudl box score export) ===
