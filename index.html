@@ -1017,9 +1017,14 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
         if(!resp.ok){const err=await resp.text();throw new Error('API error '+resp.status+': '+err)}
         const data=await resp.json();
         const text=data.content?.[0]?.text||'';
-        const jsonMatch=text.match(/\{[\s\S]*\}/);
-        if(!jsonMatch)throw new Error('Could not parse response');
-        const parsed=JSON.parse(jsonMatch[0]);
+        console.log('OCR raw response:',text);
+        // Try to extract JSON from code fences first, then bare JSON
+        let jsonStr=null;
+        const fenceMatch=text.match(/```(?:json)?\s*([\s\S]*?)```/);
+        if(fenceMatch)jsonStr=fenceMatch[1].trim();
+        if(!jsonStr){const bareMatch=text.match(/\{[\s\S]*\}/);if(bareMatch)jsonStr=bareMatch[0];}
+        if(!jsonStr)throw new Error('Could not parse response. Raw: '+text.substring(0,200));
+        const parsed=JSON.parse(jsonStr);
         setOcrData(parsed);
         setStep('reconcile');
       }catch(err){
@@ -1707,8 +1712,17 @@ ReactDOM.createRoot(document.getElementById('root')).render(h(App));
 <script>
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js').then(r=>console.log('SW registered',r.scope)).catch(e=>console.warn('SW failed',e));
+    navigator.serviceWorker.register('./sw.js').then(r=>{
+      console.log('SW registered',r.scope);
+      r.addEventListener('updatefound',()=>{
+        const nw=r.installing;
+        if(nw)nw.addEventListener('statechange',()=>{
+          if(nw.state==='activated'){console.log('New SW activated, reloading...');window.location.reload()}
+        });
+      });
+    }).catch(e=>console.warn('SW failed',e));
   });
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{window.location.reload()});
 }
 </script>
 </body>
