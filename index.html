@@ -1060,10 +1060,10 @@ function ScoreBookReconcile({gameId,game,roster,onClose}){
         image&&h('img',{src:image,style:{width:'100%',borderRadius:8,marginBottom:12}}),
         error&&h('div',{style:{padding:12,background:'rgba(239,68,68,.15)',borderRadius:8,color:'var(--red)',fontSize:13,marginBottom:12}},error),
         h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:12}},'Take a photo of the official scorebook or select from your camera roll.'),
-        h('input',{ref:fileRef,type:'file',accept:'image/*',capture:'environment',
+        h('input',{ref:fileRef,type:'file',accept:'image/*',
           style:{display:'none'},onChange:handleCapture}),
         h('button',{className:'btn btn-blue',style:{width:'100%',padding:'14px',fontSize:16,marginBottom:8},
-          onClick:()=>fileRef.current?.click()},'📷 Capture Scorebook Photo'),
+          onClick:()=>fileRef.current?.click()},'📷 Scorebook Photo'),
         h('button',{className:'btn btn-dark',style:{width:'100%'},onClick:onClose},'Cancel')),
 
       step==='loading'&&h('div',{style:{textAlign:'center',padding:40}},
