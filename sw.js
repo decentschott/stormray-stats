@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sw-hoops-v23';
+const CACHE_NAME = 'sw-hoops-v24';
 const ASSETS = [
   './',
   './index.html',

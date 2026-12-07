@@ -451,9 +451,10 @@ function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
 }
 
 // === ZONE-BASED SHOT CHART ===
-function ShotChartZones({shots=[]}){
-  const zoneStats=calcZoneStats(shots);
-  const totalAtt=shots.length,totalMade=shots.filter(s=>s.made).length;
+function ShotChartZones({shots=[],zoneData,label}){
+  const zoneStats=zoneData||calcZoneStats(shots);
+  const totalAtt=zoneData?ZONE_IDS.reduce((a,id)=>a+(zoneStats[id]?.att||0),0):shots.length;
+  const totalMade=zoneData?ZONE_IDS.reduce((a,id)=>a+(zoneStats[id]?.made||0),0):shots.filter(s=>s.made).length;
   return h('div',{style:{position:'relative',width:'100%',height:'100%'}},
     h('svg',{viewBox:VB,style:{width:'100%',height:'100%'}},
       h('rect',{x:0,y:-TPAD,width:W,height:H+TPAD,fill:'#1a2744',rx:4}),
@@ -488,7 +489,7 @@ function ShotChartZones({shots=[]}){
           zs&&zs.att>0?h('text',{x:lp[0],y:lp[1]+11,fill:'rgba(255,255,255,0.7)',fontSize:fs-2,textAnchor:'middle'},zs.made+'/'+zs.att):null);
       }),
       totalAtt>0&&h('text',{x:BX,y:H-5,textAnchor:'middle',fill:'var(--text2)',fontSize:10,fontFamily:'Archivo'},
-        'Overall: '+totalMade+'/'+totalAtt+' ('+Math.round(totalMade/totalAtt*100)+'%)')));
+        (label?label+': ':'')+totalMade+'/'+totalAtt+' ('+Math.round(totalMade/totalAtt*100)+'%)')));
 }
 
 // === HEAT MAP SHOT CHART ===
@@ -1550,6 +1551,144 @@ function HudlImport({gameId,game,roster,onClose}){
           h('button',{className:'btn btn-blue',style:{flex:1,opacity:nPicked?1:.5},disabled:!nPicked,onClick:apply},nPicked?'Apply '+nPicked+' Change'+(nPicked>1?'s':''):'Nothing to change')))));
 }
 
+// === HUDL SHOT CHART OCR IMPORT ===
+// Maps Hudl zone names from Vision OCR to app zone IDs
+const HUDL_ZONE_MAP={
+  'left_corner_3':'corner3L','right_corner_3':'corner3R',
+  'left_wing_3':'wing3L','right_wing_3':'wing3R',
+  'top_of_key_3':'top3','top_key_3':'top3','top_center_3':'top3',
+  'left_mid_range':'midCornerL','left_elbow':'midWingL','left_mid':'midCornerL',
+  'right_mid_range':'midCornerR','right_elbow':'midWingR','right_mid':'midCornerR',
+  'center_mid_range':'midTop','free_throw':'midTop','mid_top':'midTop',
+  'paint':'restricted','restricted':'restricted','under_basket':'restricted',
+  'left_baseline':'midCornerL','right_baseline':'midCornerR',
+  // Fallbacks for alternate naming
+  'corner3L':'corner3L','corner3R':'corner3R','wing3L':'wing3L','wing3R':'wing3R',
+  'top3':'top3','midCornerL':'midCornerL','midCornerR':'midCornerR',
+  'midWingL':'midWingL','midWingR':'midWingR','midTop':'midTop'
+};
+function HudlShotChartImport({gameId,game,target,onClose}){
+  const isOpp=target==='opponent';
+  const fbPath=isOpp?`games/${gameId}/opponentZones`:`games/${gameId}/hudlZones`;
+  const [step,setStep]=useState('capture');
+  const [image,setImage]=useState(null);
+  const [zones,setZones]=useState(null); // {restricted:{made,att},...}
+  const [error,setError]=useState(null);
+  const [saved,setSaved]=useState(false);
+  const fileRef=useRef(null);
+
+  const handleCapture=e=>{const file=e.target.files?.[0];if(!file)return;setError(null);
+    const reader=new FileReader();
+    reader.onload=ev=>runOcr(ev.target.result,file.type||'image/jpeg');
+    reader.readAsDataURL(file);e.target.value=''};
+
+  const runOcr=async(dataUrl,mediaType)=>{
+    const b64=dataUrl.split(',')[1];
+    setImage(dataUrl);setStep('loading');setError(null);
+    try{
+      const apiKey=localStorage.getItem('sw_hoops_api_key');
+      if(!apiKey){setError('No API key set. Go to Settings first.');setStep('capture');return}
+      const teamLabel=isOpp?(game.opponent||'opponent'):'Shorewood';
+      const resp=await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+        body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:4000,
+          messages:[{role:'user',content:[
+            {type:'image',source:{type:'base64',media_type:mediaType,data:b64}},
+            {type:'text',text:`This is a Hudl basketball shot chart report for ${teamLabel}. It shows a half-court divided into shooting zones, with each zone displaying a shooting percentage and a made/attempted fraction (like "61% 11/18").
+
+Extract EVERY zone's made and attempted numbers. The court has the basket at the bottom. Map each zone to one of these standard zone names:
+
+- left_corner_3: 3-point corner, left side
+- right_corner_3: 3-point corner, right side
+- left_wing_3: 3-point wing, left side (between corner and top)
+- right_wing_3: 3-point wing, right side
+- top_of_key_3: 3-point zone at the top of the key (center, beyond the arc)
+- left_elbow: mid-range left side (elbow area)
+- right_elbow: mid-range right side (elbow area)
+- center_mid_range: mid-range center (free throw area)
+- paint: restricted area / under the basket / close range
+- left_mid_range: mid-range baseline left
+- right_mid_range: mid-range baseline right
+
+If a zone shows 0% with 0/0 or is empty, still include it with made:0, att:0.
+If the same general area has two sub-zones, combine them.
+
+Return ONLY valid JSON, no other text:
+{"zones":[{"zone":"left_corner_3","made":2,"att":6},{"zone":"top_of_key_3","made":11,"att":18}],"fg":24,"fga":60}`}
+          ]}]})});
+      if(!resp.ok){const err=await resp.text();throw new Error('API error '+resp.status+': '+err)}
+      const data=await resp.json();
+      const text=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text||'').join('\n');
+      if(data.stop_reason==='refusal')throw new Error('Claude declined to read this image. Try a clearer screenshot.');
+      const jsonMatch=text.match(/\{[\s\S]*\}/);
+      if(!jsonMatch)throw new Error('Could not find zone data in the response');
+      let parsed;
+      try{parsed=JSON.parse(jsonMatch[0])}catch(pe){throw new Error('Response was not valid JSON')}
+      if(!Array.isArray(parsed.zones))throw new Error('No zones array in response');
+
+      // Map to app zone IDs and merge
+      const mapped={};
+      ZONE_IDS.forEach(id=>{mapped[id]={made:0,att:0}});
+      parsed.zones.forEach(z=>{
+        const appId=HUDL_ZONE_MAP[z.zone];
+        if(appId&&mapped[appId]){mapped[appId].made+=z.made||0;mapped[appId].att+=z.att||0}
+      });
+      // Calculate percentages
+      ZONE_IDS.forEach(id=>{mapped[id].pct=mapped[id].att>0?Math.round(mapped[id].made/mapped[id].att*100):0});
+      setZones(mapped);
+      setStep('review');
+    }catch(err){setError(err.message);setStep('capture')}
+  };
+
+  const totalMade=zones?ZONE_IDS.reduce((a,id)=>a+(zones[id]?.made||0),0):0;
+  const totalAtt=zones?ZONE_IDS.reduce((a,id)=>a+(zones[id]?.att||0),0):0;
+
+  const save=()=>{
+    db.ref(fbPath).set(zones);
+    db.ref(`games/${gameId}/${isOpp?'opponentZonesAt':'hudlZonesAt'}`).set(Date.now());
+    setSaved(true);setStep('done');
+  };
+
+  const title=isOpp?`📊 Import ${game.opponent} Shot Chart`:'📊 Import Hudl Shot Chart';
+
+  return h('div',{style:{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,.85)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:12},onClick:onClose},
+    h('div',{className:'card',style:{maxWidth:600,width:'100%',maxHeight:'94vh',overflow:'auto',padding:18},onClick:e=>e.stopPropagation()},
+      h('h3',{style:{marginBottom:8}},title),
+
+      step==='capture'&&h('div',null,
+        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:14}},
+          isOpp?'Take a photo or screenshot of the opponent\'s Hudl shot chart report.':'Take a photo or screenshot of Shorewood\'s Hudl shot chart report. This will update the zone-based shot chart.'),
+        h('input',{ref:fileRef,type:'file',accept:'image/*',capture:'environment',style:{display:'none'},onChange:handleCapture}),
+        h('input',{ref:el=>{if(el)fileRef._libRef=el},type:'file',accept:'image/*',style:{display:'none'},onChange:handleCapture}),
+        h('button',{className:'btn btn-blue',style:{width:'100%',padding:14,fontSize:16,marginBottom:8},onClick:()=>fileRef.current?.click()},'📷 Take a Photo'),
+        h('button',{className:'btn',style:{width:'100%',padding:14,fontSize:16,background:'var(--card2)',color:'var(--text)',border:'1px solid var(--border)',marginBottom:8},onClick:()=>fileRef._libRef?.click()},'🖼️ Upload from Photos'),
+        error&&h('div',{style:{padding:10,background:'rgba(239,68,68,.15)',borderRadius:8,color:'var(--red)',fontSize:13,marginBottom:8}},error),
+        h('button',{className:'btn btn-dark',style:{width:'100%'},onClick:onClose},'Cancel')),
+
+      step==='loading'&&h('div',{style:{textAlign:'center',padding:30}},
+        h('div',{style:{fontSize:16,marginBottom:12}},'🔍 Reading shot chart…'),
+        h('div',{style:{fontSize:13,color:'var(--text2)'}},'Claude is extracting zone data from the image'),
+        image&&h('img',{src:image,alt:'Shot chart',style:{width:'100%',maxHeight:200,objectFit:'contain',borderRadius:8,marginTop:12,opacity:.5}})),
+
+      step==='review'&&zones&&h('div',null,
+        h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:8}},'Review the extracted zone data, then save.'),
+        image&&h('img',{src:image,alt:'Shot chart',style:{width:'100%',maxHeight:160,objectFit:'contain',borderRadius:8,marginBottom:12}}),
+        h('div',{style:{display:'flex',justifyContent:'center',marginBottom:12}},
+          h('div',{style:{width:'100%',maxWidth:360,aspectRatio:'500/470'}},
+            h(ShotChartZones,{zoneData:zones,label:isOpp?game.opponent:'Shorewood (Hudl)'}))),
+        h('div',{style:{textAlign:'center',fontSize:14,fontWeight:700,marginBottom:12}},
+          'Total: '+totalMade+'/'+totalAtt+(totalAtt>0?' ('+Math.round(totalMade/totalAtt*100)+'%)':'')),
+        h('div',{style:{display:'flex',gap:8}},
+          h('button',{className:'btn btn-dark',style:{flex:1},onClick:()=>{setStep('capture');setZones(null);setImage(null)}},'Retake'),
+          h('button',{className:'btn btn-blue',style:{flex:1},onClick:save},'✅ Save Shot Chart'))),
+
+      step==='done'&&h('div',null,
+        h('div',{style:{padding:14,background:'rgba(34,197,94,.1)',borderRadius:8,margin:'10px 0',color:'var(--green)'}},
+          '✅ '+(isOpp?game.opponent+' shot chart':'Hudl shot chart')+' saved! '+totalMade+'/'+totalAtt+' total.'),
+        h('button',{className:'btn btn-blue',style:{width:'100%'},onClick:onClose},'Done'))));
+}
+
 // === POST-GAME HUSTLE PLAYS (add or remove after the game) ===
 function HustleEditor({gameId,game,roster,onClose}){
   const pids=toArr(game.activePlayers);
@@ -1707,6 +1846,8 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
   const [showBook,setShowBook]=useState(false);
   const [showHustleEdit,setShowHustleEdit]=useState(false);
   const [showHudl,setShowHudl]=useState(false);
+  const [showHudlShots,setShowHudlShots]=useState(false);
+  const [showOppShots,setShowOppShots]=useState(false);
   if(!game)return h('div',{className:'empty'},'Game not found');
   const team=calcTeamStats(game);
   const leaders=getStatLeaders(game,roster);
@@ -1742,6 +1883,8 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
       h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowReconcile(true)},'📋 Reconcile'),
       game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowEdit(true)},'✏️ Edit Stats'),
       game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowHudl(true)},'📥 Hudl Import'),
+      game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowHudlShots(true)},game.hudlZones?'📊 Hudl Shots ✓':'📊 Hudl Shots'),
+      game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowOppShots(true)},game.opponentZones?'📊 Opp Shots ✓':'📊 Opp Shots'),
       game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowHustleEdit(true)},'⚡ Hustle Plays'),
       h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowBook(true)},game.scorebookAt?'📎 Scorebook ✓':'📎 Scorebook')),
     h('div',{ref:reportRef,className:'card',style:{padding:24}},
@@ -1776,6 +1919,8 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
     showReconcile&&h(ScoreBookReconcile,{gameId,game,roster,onClose:()=>setShowReconcile(false)}),
     showEdit&&h(StatEditor,{gameId,game,roster,onClose:()=>setShowEdit(false)}),
     showHudl&&h(HudlImport,{gameId,game,roster,onClose:()=>setShowHudl(false)}),
+    showHudlShots&&h(HudlShotChartImport,{gameId,game,target:'team',onClose:()=>setShowHudlShots(false)}),
+    showOppShots&&h(HudlShotChartImport,{gameId,game,target:'opponent',onClose:()=>setShowOppShots(false)}),
     showHustleEdit&&h(HustleEditor,{gameId,game,roster,onClose:()=>setShowHustleEdit(false)}),
     showBook&&h(ScorebookPhoto,{gameId,game,onClose:()=>setShowBook(false)}));
 }
@@ -2034,6 +2179,8 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
   const [showBook,setShowBook]=useState(false);
   const [showHustleEdit,setShowHustleEdit]=useState(false);
   const [showHudl,setShowHudl]=useState(false);
+  const [showHudlShots,setShowHudlShots]=useState(false);
+  const [showOppShots,setShowOppShots]=useState(false);
   if(!game)return h('div',{className:'empty'},'Game not found');
   const qs=periodQs(period);
   const team=calcTeamStats(game);const leaders=getStatLeaders(game,roster,qs);
@@ -2060,6 +2207,8 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
       h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 XLS'),
       game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowEdit(true)},'✏️ Edit Stats'),
       game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowHudl(true)},'📥 Hudl Import'),
+      game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowHudlShots(true)},game.hudlZones?'📊 Hudl Shots ✓':'📊 Hudl Shots'),
+      game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowOppShots(true)},game.opponentZones?'📊 Opp Shots ✓':'📊 Opp Shots'),
       game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowHustleEdit(true)},'⚡ Hustle Plays'),
       h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowBook(true)},game.scorebookAt?'📎 Scorebook ✓':'📎 Scorebook')),
     h('div',{ref:reportRef,className:'card',style:{padding:20}},
@@ -2082,7 +2231,14 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
       // Shot Chart
       allShots.length>0&&h('div',{className:'report-section'},
         h('h3',null,'🎯 Shot Chart'),
-        h(ShotChartToggle,{shots:allShots,roster,period})),
+        h(ShotChartToggle,{shots:allShots,roster,period}),
+        game.hudlZones&&h('div',{style:{marginTop:16,padding:12,background:'rgba(0,79,158,0.08)',borderRadius:8}},
+          h('div',{style:{fontSize:11,fontWeight:700,color:'var(--blue)',letterSpacing:'0.1em',textTransform:'uppercase',marginBottom:8}},'Hudl Zone Data'),
+          h(ShotChartZones,{zoneData:game.hudlZones,label:'Shorewood (Hudl)'}))),
+      // Opponent Shot Chart
+      game.opponentZones&&h('div',{className:'report-section'},
+        h('h3',null,'🎯 Opponent Shot Chart'),
+        h(ShotChartZones,{zoneData:game.opponentZones,label:game.opponent||'Opponent'})),
       // Box Score
       h('div',{className:'report-section'},
         h('h3',null,'📋 Box Score'),
@@ -2109,6 +2265,8 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
         h(GameGoals,{game,gameId,editable:false}))),
     showEdit&&h(StatEditor,{gameId,game,roster,onClose:()=>setShowEdit(false)}),
     showHudl&&h(HudlImport,{gameId,game,roster,onClose:()=>setShowHudl(false)}),
+    showHudlShots&&h(HudlShotChartImport,{gameId,game,target:'team',onClose:()=>setShowHudlShots(false)}),
+    showOppShots&&h(HudlShotChartImport,{gameId,game,target:'opponent',onClose:()=>setShowOppShots(false)}),
     showHustleEdit&&h(HustleEditor,{gameId,game,roster,onClose:()=>setShowHustleEdit(false)}),
     showBook&&h(ScorebookPhoto,{gameId,game,onClose:()=>setShowBook(false)}));
 }
