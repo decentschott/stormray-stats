@@ -1579,22 +1579,27 @@ function HudlShotChartImport({gameId,game,target,onClose}){
 
   const handleCapture=e=>{const file=e.target.files?.[0];if(!file)return;setError(null);
     const reader=new FileReader();
-    reader.onload=ev=>runOcr(ev.target.result,file.type||'image/jpeg');
+    const isPdf=file.type==='application/pdf'||file.name?.toLowerCase().endsWith('.pdf');
+    reader.onload=ev=>runOcr(ev.target.result,isPdf?'application/pdf':(file.type||'image/jpeg'),isPdf);
     reader.readAsDataURL(file);e.target.value=''};
 
-  const runOcr=async(dataUrl,mediaType)=>{
+  const runOcr=async(dataUrl,mediaType,isPdf)=>{
     const b64=dataUrl.split(',')[1];
-    setImage(dataUrl);setStep('loading');setError(null);
+    if(!isPdf)setImage(dataUrl);
+    setStep('loading');setError(null);
     try{
       const apiKey=localStorage.getItem('sw_hoops_api_key');
       if(!apiKey){setError('No API key set. Go to Settings first.');setStep('capture');return}
       const teamLabel=isOpp?(game.opponent||'opponent'):'Shorewood';
+      const contentBlock=isPdf
+        ?{type:'document',source:{type:'base64',media_type:'application/pdf',data:b64}}
+        :{type:'image',source:{type:'base64',media_type:mediaType,data:b64}};
       const resp=await fetch('https://api.anthropic.com/v1/messages',{
         method:'POST',
         headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
         body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:4000,
           messages:[{role:'user',content:[
-            {type:'image',source:{type:'base64',media_type:mediaType,data:b64}},
+            contentBlock,
             {type:'text',text:`This is a Hudl basketball shot chart report for ${teamLabel}. It shows a half-court divided into shooting zones, with each zone displaying a shooting percentage and a made/attempted fraction (like "61% 11/18").
 
 Extract EVERY zone's made and attempted numbers. The court has the basket at the bottom. Map each zone to one of these standard zone names:
@@ -1658,17 +1663,17 @@ Return ONLY valid JSON, no other text:
 
       step==='capture'&&h('div',null,
         h('div',{style:{fontSize:13,color:'var(--text2)',marginBottom:14}},
-          isOpp?'Take a photo or screenshot of the opponent\'s Hudl shot chart report.':'Take a photo or screenshot of Shorewood\'s Hudl shot chart report. This will update the zone-based shot chart.'),
+          isOpp?'Upload the opponent\'s Hudl shot chart PDF, or take a photo of it.':'Upload Shorewood\'s Hudl shot chart PDF, or take a photo. This will update the zone-based shot chart.'),
         h('input',{ref:fileRef,type:'file',accept:'image/*',capture:'environment',style:{display:'none'},onChange:handleCapture}),
-        h('input',{ref:el=>{if(el)fileRef._libRef=el},type:'file',accept:'image/*',style:{display:'none'},onChange:handleCapture}),
+        h('input',{ref:el=>{if(el)fileRef._libRef=el},type:'file',accept:'image/*,application/pdf,.pdf',style:{display:'none'},onChange:handleCapture}),
         h('button',{className:'btn btn-blue',style:{width:'100%',padding:14,fontSize:16,marginBottom:8},onClick:()=>fileRef.current?.click()},'📷 Take a Photo'),
-        h('button',{className:'btn',style:{width:'100%',padding:14,fontSize:16,background:'var(--card2)',color:'var(--text)',border:'1px solid var(--border)',marginBottom:8},onClick:()=>fileRef._libRef?.click()},'🖼️ Upload from Photos'),
+        h('button',{className:'btn',style:{width:'100%',padding:14,fontSize:16,background:'var(--card2)',color:'var(--text)',border:'1px solid var(--border)',marginBottom:8},onClick:()=>fileRef._libRef?.click()},'📄 Upload PDF or Photo'),
         error&&h('div',{style:{padding:10,background:'rgba(239,68,68,.15)',borderRadius:8,color:'var(--red)',fontSize:13,marginBottom:8}},error),
         h('button',{className:'btn btn-dark',style:{width:'100%'},onClick:onClose},'Cancel')),
 
       step==='loading'&&h('div',{style:{textAlign:'center',padding:30}},
         h('div',{style:{fontSize:16,marginBottom:12}},'🔍 Reading shot chart…'),
-        h('div',{style:{fontSize:13,color:'var(--text2)'}},'Claude is extracting zone data from the image'),
+        h('div',{style:{fontSize:13,color:'var(--text2)'}},'Claude is extracting zone data…'),
         image&&h('img',{src:image,alt:'Shot chart',style:{width:'100%',maxHeight:200,objectFit:'contain',borderRadius:8,marginTop:12,opacity:.5}})),
 
       step==='review'&&zones&&h('div',null,
