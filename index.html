@@ -1843,7 +1843,7 @@ function StatEditor({gameId,game,roster,onClose}){
 }
 
 // === POST-GAME REPORT ===
-function PostGameReport({gameId,games,roster,onSnapshot}){
+function PostGameReport({gameId,games,roster,onSnapshot,onFullReport}){
   const game=games[gameId];
   const reportRef=useRef(null);
   const [showReconcile,setShowReconcile]=useState(false);
@@ -1858,6 +1858,7 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
   const leaders=getStatLeaders(game,roster);
   const compelling=getMostCompelling(game);
   const hustles=objToArr(game.hustlePlays);
+  const allShots=objToArr(game.shots);
   const exportImage=async()=>{const el=reportRef.current;if(!el)return;
     try{const canvas=await html2canvas(el,{backgroundColor:'#0A0A0A',scale:2});
       const link=document.createElement('a');link.download=`shorewood_vs_${game.opponent}_${game.date}.png`;link.href=canvas.toDataURL();link.click()}catch(e){alert('Export failed: '+e.message)}};
@@ -1882,7 +1883,8 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
 
   return h('div',null,
     h('div',{style:{display:'flex',gap:8,marginBottom:16,flexWrap:'wrap'}},
-      h('button',{className:'btn btn-blue btn-sm',style:{fontWeight:700},onClick:()=>onSnapshot&&onSnapshot(gameId)},'📊 SNAPSHOT'),
+      h('button',{className:'btn btn-blue btn-sm',style:{fontWeight:700},onClick:()=>onSnapshot&&onSnapshot(gameId)},'📊 Snapshot'),
+      onFullReport&&h('button',{className:'btn btn-sm',style:{fontWeight:700,background:'var(--card2)',color:'var(--blue)',border:'1px solid var(--blue)'},onClick:()=>onFullReport(gameId)},'📋 Full Report'),
       h('button',{className:'btn btn-dark btn-sm',onClick:exportImage},'📸 Save as Image'),
       h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 Download XLS'),
       h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowReconcile(true)},'📋 Reconcile'),
@@ -1905,6 +1907,17 @@ function PostGameReport({gameId,games,roster,onSnapshot}){
           team.pts>(game.oppScore||0)?'WIN':team.pts<(game.oppScore||0)?'LOSS':'TIE')),
       h(LineScore,{game}),
       h(EditedTag,{game}),
+      // Shot Chart
+      allShots.length>0&&h('div',{className:'report-section'},
+        h('h3',null,'🎯 Shot Chart'),
+        h(ShotChartToggle,{shots:allShots,roster,period:'all'}),
+        game.hudlZones&&h('div',{style:{marginTop:16,padding:12,background:'rgba(0,79,158,0.08)',borderRadius:8}},
+          h('div',{style:{fontSize:11,fontWeight:700,color:'var(--blue)',letterSpacing:'0.1em',textTransform:'uppercase',marginBottom:8}},'Hudl Zone Data'),
+          h(ShotChartZones,{zoneData:game.hudlZones,label:'Shorewood (Hudl)'}))),
+      // Opponent Shot Chart
+      game.opponentZones&&h('div',{className:'report-section'},
+        h('h3',null,'🎯 Opponent Shot Chart'),
+        h(ShotChartZones,{zoneData:game.opponentZones,label:game.opponent||'Opponent'})),
       h('div',{className:'report-section'},h('h3',null,'🏆 Stat Leaders'),
         leaderItems.map(l=>h('div',{key:l.label,className:'leader-row'},
           h('div',null,h('span',{style:{fontSize:12,color:'var(--text2)',marginRight:8}},l.label),
@@ -2120,7 +2133,7 @@ function LeaderboardScreen({roster,games}){
 }
 
 // === GAME HISTORY ===
-function GameHistoryScreen({roster,games,onViewReport,onSnapshot}){
+function GameHistoryScreen({roster,games,onViewReport,onFullReport,onSnapshot}){
   const gamesList=Object.values(games).sort((a,b)=>new Date(b.date)-new Date(a.date));
   const deleteGame=id=>{if(confirm('Delete this game permanently?')){db.ref(`games/${id}`).remove();db.ref('scorebooks/'+id).remove()}};
   if(!gamesList.length)return h('div',{className:'empty'},'No games yet');
@@ -2137,15 +2150,17 @@ function GameHistoryScreen({roster,games,onViewReport,onSnapshot}){
           g.status==='completed'&&h('div',{style:{fontSize:12,fontWeight:700,color:won?'var(--green)':'var(--red)'}},won?'W':'L'),
           h('div',{style:{display:'flex',gap:4,marginTop:2}},
             g.status==='completed'&&h('button',{className:'btn btn-dark',style:{padding:'4px 10px',fontSize:11,fontWeight:700,letterSpacing:'0.08em',borderRadius:6},
-              onClick:e=>{e.stopPropagation();onSnapshot(g.id)}},'📊 SNAP'),
+              onClick:e=>{e.stopPropagation();onSnapshot(g.id)}},'📊 Snap'),
+            g.status==='completed'&&onFullReport&&h('button',{className:'btn btn-dark',style:{padding:'4px 10px',fontSize:11,fontWeight:700,letterSpacing:'0.08em',borderRadius:6},
+              onClick:e=>{e.stopPropagation();onFullReport(g.id)}},'📋 Report'),
             h('button',{className:'btn btn-danger',style:{padding:'4px 8px',fontSize:11,borderRadius:6},
               onClick:e=>{e.stopPropagation();deleteGame(g.id)}},'🗑'))))}));
 }
 
 // === REPORTS HUB ===
-function ReportsScreen({roster,games,onSnapshot}){
+function ReportsScreen({roster,games,onSnapshot,initialGameId}){
   const [sub,setSub]=useState('games');
-  const [viewGameId,setViewGameId]=useState(null);
+  const [viewGameId,setViewGameId]=useState(initialGameId||null);
   const completed=Object.values(games).filter(g=>g.status==='completed');
 
   if(viewGameId&&games[viewGameId])return h('div',null,
@@ -2207,7 +2222,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
 
   return h('div',null,
     h('div',{style:{display:'flex',gap:8,marginBottom:16,flexWrap:'wrap'}},
-      onSnapshot&&h('button',{className:'btn btn-blue btn-sm',style:{fontWeight:700},onClick:()=>onSnapshot(gameId)},'📊 SNAPSHOT'),
+      onSnapshot&&h('button',{className:'btn btn-blue btn-sm',style:{fontWeight:700},onClick:()=>onSnapshot(gameId)},'📊 Snapshot'),
       h('button',{className:'btn btn-dark btn-sm',onClick:exportImage},'📸 Image'),
       h('button',{className:'btn btn-dark btn-sm',onClick:exportXLS},'📊 XLS'),
       game.status==='completed'&&h('button',{className:'btn btn-dark btn-sm',onClick:()=>setShowEdit(true)},'✏️ Edit Stats'),
@@ -2358,6 +2373,7 @@ function App(){
   const [activeGameId,setActiveGameId]=useState(null);
   const [role,setRole]=useState(null);
   const [reportGameId,setReportGameId]=useState(null);
+  const [fullReportGameId,setFullReportGameId]=useState(null);
   const [connected,setConnected]=useState(false);
   const [endGameSnap,setEndGameSnap]=useState(null);
   const [historySnap,setHistorySnap]=useState(null);
@@ -2391,6 +2407,7 @@ function App(){
   const endGame=id=>{db.ref(`games/${id}/roles/${DEVICE_ID}`).remove();
     setEndGameSnap({gameId:id,game:games[id]})};
   const viewReport=id=>{setReportGameId(id);setScreen('report')};
+  const viewFullReport=id=>{setFullReportGameId(id);setScreen('reports')};
   const leaveGame=()=>{if(activeGameId)db.ref(`games/${activeGameId}/roles/${DEVICE_ID}`).remove();
     setActiveGameId(null);setRole(null);setScreen('roster')};
 
@@ -2407,11 +2424,11 @@ function App(){
       if(role==='coach')return h(CoachView,{game:activeGame,gameId:activeGameId,roster,onEnd:endGame,games});
       if(role==='both')return h(BothView,{game:activeGame,gameId:activeGameId,roster,onEnd:endGame,games});
       return h(RolePicker,{game:activeGame,gameId:activeGameId,onPick:pickRole})},
-    report:()=>h(PostGameReport,{gameId:reportGameId,games,roster,onSnapshot:id=>setHistorySnap(id)}),
-    history:()=>h(GameHistoryScreen,{roster,games,onViewReport:viewReport,onSnapshot:id=>setHistorySnap(id)}),
+    report:()=>h(PostGameReport,{gameId:reportGameId,games,roster,onSnapshot:id=>setHistorySnap(id),onFullReport:viewFullReport}),
+    history:()=>h(GameHistoryScreen,{roster,games,onViewReport:viewReport,onFullReport:viewFullReport,onSnapshot:id=>setHistorySnap(id)}),
     season:()=>h(SeasonStatsScreen,{roster,games}),
     leaderboard:()=>h(LeaderboardScreen,{roster,games}),
-    reports:()=>h(ReportsScreen,{roster,games,onSnapshot:id=>setHistorySnap(id)}),
+    reports:()=>h(ReportsScreen,{roster,games,onSnapshot:id=>setHistorySnap(id),initialGameId:fullReportGameId}),
     settings:()=>h(SettingsScreen),
   };
 
