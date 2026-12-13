@@ -110,6 +110,12 @@ tr.tot td{font-weight:800;border-top:2px solid var(--blue);border-bottom:none}
 .tag{display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-ghost);color:var(--blue-t);font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;margin:2px 4px 0 0}
 .foot{margin-top:26px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text2);letter-spacing:.06em}
 
+/* On/Off table */
+.onoff-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+.onoff-table th{font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text2);padding:6px 4px;text-align:center;border-bottom:2px solid var(--blue)}
+.onoff-table td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+.onoff-table th:first-child,.onoff-table td:first-child{text-align:left;white-space:nowrap}
+
 @media (max-width:720px){
   .tiles{grid-template-columns:repeat(3,1fr)}.ins,.two{grid-template-columns:1fr}.minis{grid-template-columns:repeat(2,1fr)}
   .head{flex-wrap:wrap}.head img{height:56px}.head h1{font-size:24px}.score{text-align:left;width:100%}.score .nums{font-size:48px}
@@ -184,6 +190,32 @@ function calcTeamStats(game,qs){
   // hustle plays credited to the whole team (pid 'team', e.g. a 5 Second Count)
   team.hustle+=objToArr(game.hustlePlays).filter(hp=>hp.pid==='team'&&inQs(hp.quarter,qs)).length;
   return team;
+}
+
+// === ON/OFF +/- (same as app) ===
+function calcOnOff(game,roster){
+  const events=objToArr(game.subEvents||{}).sort((a,b)=>a.ts-b.ts);
+  if(!events.length)return null;
+  const pids=toArr(game.activePlayers);
+  const finalTeam=calcTeamStats(game).pts;
+  const finalOpp=game.oppScore||0;
+  const result={};
+  pids.forEach(pid=>{
+    const my=events.filter(e=>e.pid===pid).sort((a,b)=>a.ts-b.ts);
+    let onPts=0,onOpp=0,stints=0,lastIn=null;
+    my.forEach(e=>{
+      if(e.action==='in')lastIn=e;
+      else if(e.action==='out'&&lastIn){
+        onPts+=(e.teamScore||0)-(lastIn.teamScore||0);
+        onOpp+=(e.oppScore||0)-(lastIn.oppScore||0);
+        stints++;lastIn=null;
+      }
+    });
+    if(lastIn){onPts+=finalTeam-(lastIn.teamScore||0);onOpp+=finalOpp-(lastIn.oppScore||0);stints++}
+    const onDiff=onPts-onOpp;
+    result[pid]={onPts,onOpp,onDiff,offPts:finalTeam-onPts,offOpp:finalOpp-onOpp,offDiff:(finalTeam-onPts)-(finalOpp-onOpp),plusMinus:onDiff,stints};
+  });
+  return result;
 }
 
 // === COURT GEOMETRY + ZONES (same as app) ===
@@ -493,6 +525,20 @@ function render(A){
       return `<tr><td class="num">${esc(p.num)}</td><td style="text-align:left">${esc(p.name)}</td>${cell(p.pts,'pts')}${cell(p.fgm+'/'+p.fga,p.fga>=8&&p.fgm/p.fga<=.25?'flag-b':'')}${cell(p.tpm+'/'+p.tpa)}${cell(p.ftm+'/'+p.fta)}${cell(p.oreb)}${cell(p.dreb)}${cell(p.reb)}${cell(p.ast)}${cell(p.stl)}${cell(p.blk)}${cell(p.to,p.to>=4?'flag-b':'')}${cell(p.foul,p.foul>=4?'flag-b':'')}${cell(p.hustle,p.hustle>=3?'flag-g':'')}${A.season?cell(dv==null?'<span class="dim">–</span>':Math.abs(dv)<.5?'<span class="dim">even</span>':`<span class="${dv>0?'up':'down'}">${dv>0?'+':'−'}${r1(Math.abs(dv))}</span>`):''}</tr>`}).join('')}
     <tr class="tot"><td colspan="2">Team</td>${cell(t.pts)}${cell(t.fgm+'/'+t.fga)}${cell(t.tpm+'/'+t.tpa)}${cell(t.ftm+'/'+t.fta)}${cell(t.oreb)}${cell(t.dreb)}${cell(t.reb)}${cell(t.ast)}${cell(t.stl)}${cell(t.blk)}${cell(t.to)}${cell(t.foul)}${cell(t.hustle)}${A.season?cell(''):''}</tr>
     </tbody></table>${A.game.teamOreb||A.players.some(p=>p.reb>p.oreb+p.dreb)?'<div class="note">This game was scored before rebounds were split into offensive and defensive, so REB can be higher than OREB + DREB.</div>':''}</div></section>`;
+
+  // On/Off Stats
+  if(A.game.subEvents){
+    const onOff=calcOnOff(A.game,_roster);
+    if(onOff){
+      const ooPids=toArr(A.game.activePlayers);
+      html+=`<section><h2>On/Off +/− <small>point differential while each player is on vs. off the court</small></h2><div class="panel scroll"><table class="onoff-table">
+        <thead><tr><th>Player</th><th>Stints</th><th>On Pts</th><th>On Opp</th><th>On +/−</th><th>Off +/−</th><th>Net</th></tr></thead><tbody>
+        ${ooPids.map(pid=>{const p=_roster.find(r=>r.id===pid);if(!p)return '';
+          const o=onOff[pid]||{};
+          return `<tr><td>#${esc(String(p.number))} ${esc(String(p.name).split(' ')[0])}</td><td>${o.stints||0}</td><td>${o.onPts||0}</td><td>${o.onOpp||0}</td><td class="${o.onDiff>0?'flag-g':o.onDiff<0?'flag-b':''}">${o.onDiff>0?'+'+o.onDiff:o.onDiff||0}</td><td class="${o.offDiff>0?'flag-g':o.offDiff<0?'flag-b':''}">${o.offDiff>0?'+'+o.offDiff:o.offDiff||0}</td><td style="font-weight:800" class="${o.plusMinus>0?'flag-g':o.plusMinus<0?'flag-b':''}">${o.plusMinus>0?'+'+o.plusMinus:o.plusMinus||0}</td></tr>`}).join('')}
+        </tbody></table></div></section>`;
+    }
+  }
 
   // Goals + hustle
   const hit=A.goals.filter(x=>x.hit).length;
