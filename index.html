@@ -57,7 +57,7 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .player-chips{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:8px 12px;flex-shrink:0;border-bottom:1px solid var(--border);background:var(--bg)}
 .player-chip{padding:6px 10px;border-radius:6px;font-family:'Archivo',sans-serif;font-size:12px;font-weight:600;white-space:nowrap;background:var(--card2);color:var(--text2);border:2px solid transparent;text-align:center;cursor:pointer;user-select:none;touch-action:none}
 .player-chip.selected{background:var(--blue-ghost);color:var(--blue2);border-color:var(--blue)}
-.player-chip.bench{opacity:0.45}
+.player-chip.bench{opacity:0.55;background:rgba(220,38,38,0.10);border-color:rgba(220,38,38,0.25);color:var(--text2)}
 .player-chip .court-dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:3px;vertical-align:middle;flex-shrink:0}
 .player-chip .court-dot.on{background:#22c55e}
 .player-chip .court-dot.off{background:var(--text2);opacity:0.4}
@@ -713,8 +713,9 @@ function OppScoreModal({game,gameId,onClose}){
 function PlayerChips({game,roster,selPid,setSelPid,showStat,subMode,onToggleCourt}){
   const onCourt=game.onCourt||{};
   const hasTracking=!!game.subEvents;
+  const pids=toArr(game.activePlayers).slice().sort((a,b)=>{if(!hasTracking)return 0;const aOn=!!onCourt[a],bOn=!!onCourt[b];return aOn===bOn?0:aOn?-1:1});
   return h('div',{className:'player-chips'},
-    toArr(game.activePlayers).map(pid=>{
+    pids.map(pid=>{
       const p=roster.find(r=>r.id===pid);if(!p)return null;
       const ps=calcPlayerStats(game,pid);
       const isOn=!!onCourt[pid];
