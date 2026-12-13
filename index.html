@@ -2359,6 +2359,22 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
       h('div',{className:'report-section'},
         h('h3',null,'📋 Box Score'),
         h('div',{style:{overflowX:'auto'}},h(BoxScoreTable,{game,roster,qs}))),
+      // On/Off Stats
+      game.subEvents&&(()=>{const onOff=calcOnOff(game,roster);
+        return onOff&&h('div',{className:'report-section'},h('h3',null,'📊 On/Off +/−'),
+          h('table',{className:'onoff-table'},
+            h('thead',null,h('tr',null,h('th',null,'Player'),h('th',null,'Stints'),h('th',null,'On Pts'),h('th',null,'On Opp'),h('th',null,'On +/−'),h('th',null,'Off +/−'),h('th',null,'Net'))),
+            h('tbody',null,pids.map(pid=>{
+              const p=roster.find(r=>r.id===pid);if(!p)return null;
+              const o=onOff[pid]||{};
+              return h('tr',{key:pid},
+                h('td',null,`#${p.number} ${p.name.split(' ')[0]}`),
+                h('td',null,o.stints||0),
+                h('td',null,o.onPts||0),
+                h('td',null,o.onOpp||0),
+                h('td',{style:{fontWeight:700,color:o.onDiff>0?'var(--green)':o.onDiff<0?'var(--red)':'var(--text2)'}},o.onDiff>0?'+'+o.onDiff:o.onDiff||0),
+                h('td',{style:{color:o.offDiff>0?'var(--green)':o.offDiff<0?'var(--red)':'var(--text2)'}},o.offDiff>0?'+'+o.offDiff:o.offDiff||0),
+                h('td',{style:{fontWeight:800,color:o.plusMinus>0?'var(--green)':o.plusMinus<0?'var(--red)':'var(--text2)'}},o.plusMinus>0?'+'+o.plusMinus:o.plusMinus||0))}))))})(),
       // Stat Leaders
       h('div',{className:'report-section'},h('h3',null,'🏆 Stat Leaders'),
         leaderItems.map(l=>h('div',{key:l.label,className:'leader-row'},
@@ -2376,22 +2392,6 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
       // Team Highlight
       h('div',{className:'report-section'},h('h3',null,'📊 Team Highlight'),
         h('div',{className:'compelling-stat'},compelling)),
-      // On/Off Stats
-      game.subEvents&&(()=>{const onOff=calcOnOff(game,roster);
-        return onOff&&h('div',{className:'report-section'},h('h3',null,'📊 On/Off +/−'),
-          h('table',{className:'onoff-table'},
-            h('thead',null,h('tr',null,h('th',null,'Player'),h('th',null,'Stints'),h('th',null,'On Pts'),h('th',null,'On Opp'),h('th',null,'On +/−'),h('th',null,'Off +/−'),h('th',null,'Net'))),
-            h('tbody',null,pids.map(pid=>{
-              const p=roster.find(r=>r.id===pid);if(!p)return null;
-              const o=onOff[pid]||{};
-              return h('tr',{key:pid},
-                h('td',null,`#${p.number} ${p.name.split(' ')[0]}`),
-                h('td',null,o.stints||0),
-                h('td',null,o.onPts||0),
-                h('td',null,o.onOpp||0),
-                h('td',{style:{fontWeight:700,color:o.onDiff>0?'var(--green)':o.onDiff<0?'var(--red)':'var(--text2)'}},o.onDiff>0?'+'+o.onDiff:o.onDiff||0),
-                h('td',{style:{color:o.offDiff>0?'var(--green)':o.offDiff<0?'var(--red)':'var(--text2)'}},o.offDiff>0?'+'+o.offDiff:o.offDiff||0),
-                h('td',{style:{fontWeight:800,color:o.plusMinus>0?'var(--green)':o.plusMinus<0?'var(--red)':'var(--text2)'}},o.plusMinus>0?'+'+o.plusMinus:o.plusMinus||0))}))))})(),
       // Game Goals
       h('div',{className:'report-section'},h('h3',null,'🎯 Game Goals'),
         h(GameGoals,{game,gameId,editable:false}))),
