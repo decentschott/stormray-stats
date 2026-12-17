@@ -213,7 +213,7 @@ function calcOnOff(game,roster){
     });
     if(lastIn){onPts+=finalTeam-(lastIn.teamScore||0);onOpp+=finalOpp-(lastIn.oppScore||0);stints++}
     const onDiff=onPts-onOpp;
-    result[pid]={onPts,onOpp,onDiff,offPts:finalTeam-onPts,offOpp:finalOpp-onOpp,offDiff:(finalTeam-onPts)-(finalOpp-onOpp),plusMinus:onDiff,stints};
+    result[pid]={onPts,onOpp,onDiff,offPts:finalTeam-onPts,offOpp:finalOpp-onOpp,offDiff:(finalTeam-onPts)-(finalOpp-onOpp),plusMinus:onDiff-((finalTeam-onPts)-(finalOpp-onOpp)),stints};
   });
   return result;
 }
