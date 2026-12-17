@@ -533,7 +533,7 @@ function render(A){
       const ooPids=toArr(A.game.activePlayers);
       html+=`<section><h2>On/Off +/− <small>point differential while each player is on vs. off the court</small></h2><div class="panel scroll"><table class="onoff-table">
         <thead><tr><th>Player</th><th>Stints</th><th>On Pts</th><th>On Opp</th><th>On +/−</th><th>Off +/−</th><th>Net</th></tr></thead><tbody>
-        ${ooPids.filter(pid=>{const o=onOff[pid]||{};return o.stints>0}).map(pid=>{const p=_roster.find(r=>r.id===pid);if(!p)return '';
+        ${ooPids.filter(pid=>{const o=onOff[pid]||{};return o.onPts>0||o.onOpp>0}).map(pid=>{const p=_roster.find(r=>r.id===pid);if(!p)return '';
           const o=onOff[pid]||{};
           return `<tr><td>#${esc(String(p.number))} ${esc(String(p.name).split(' ')[0])}</td><td>${o.stints||0}</td><td>${o.onPts||0}</td><td>${o.onOpp||0}</td><td class="${o.onDiff>0?'flag-g':o.onDiff<0?'flag-b':''}">${o.onDiff>0?'+'+o.onDiff:o.onDiff||0}</td><td class="${o.offDiff>0?'flag-g':o.offDiff<0?'flag-b':''}">${o.offDiff>0?'+'+o.offDiff:o.offDiff||0}</td><td style="font-weight:800" class="${o.plusMinus>0?'flag-g':o.plusMinus<0?'flag-b':''}">${o.plusMinus>0?'+'+o.plusMinus:o.plusMinus||0}</td></tr>`}).join('')}
         </tbody></table></div></section>`;
