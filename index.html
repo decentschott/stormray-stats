@@ -2364,7 +2364,7 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
         return onOff&&h('div',{className:'report-section'},h('h3',null,'📊 On/Off +/−'),
           h('table',{className:'onoff-table'},
             h('thead',null,h('tr',null,h('th',null,'Player'),h('th',null,'Stints'),h('th',null,'On Pts'),h('th',null,'On Opp'),h('th',null,'On +/−'),h('th',null,'Off +/−'),h('th',null,'Net'))),
-            h('tbody',null,pids.map(pid=>{
+            h('tbody',null,pids.filter(pid=>{const o=onOff[pid]||{};return o.stints>0}).map(pid=>{
               const p=roster.find(r=>r.id===pid);if(!p)return null;
               const o=onOff[pid]||{};
               return h('tr',{key:pid},
