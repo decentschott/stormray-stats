@@ -37,6 +37,10 @@ input::placeholder,textarea::placeholder{color:var(--text2)}
 .btn-danger{background:#3a1515;color:var(--red);border:1px solid #4a2020}.btn-danger:active{background:#4a2020}
 .btn-sm{padding:8px 14px;font-size:13px;border-radius:8px}
 .btn-bar{flex:1;min-height:48px;padding:8px 12px;font-size:15px;font-weight:700;border-radius:10px}
+.hold-btn{position:relative;overflow:hidden;touch-action:none}
+.hold-btn .hold-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(239,68,68,.5);transition:width linear}
+.hold-btn.holding .hold-fill{width:100%}
+.hold-btn .hold-label{position:relative}
 .bottom-bar{display:flex;gap:8px;padding:8px 12px;background:var(--card);border-top:1px solid var(--border);flex-shrink:0}
 .modal .btn-sm{min-height:44px}
 .btn-lg{padding:16px 24px;font-size:17px;border-radius:12px;width:100%}
@@ -80,6 +84,8 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .chip-row.bench .player-chip{min-height:44px;font-size:13px;background:transparent;border:1.5px dashed #3a3a3a;color:var(--soft)}
 .chip-row.bench .player-chip.selected{background:var(--blue);color:#fff;border:2px solid #4d9be8}
 .player-chips.subbing .player-chip{border-color:var(--orange)}
+.player-chips.subbing .player-chip.pending,.player-chips.subbing .chip-row.bench .player-chip.pending{background:var(--orange);color:#000;border-style:solid}
+.player-chips.subbing .player-chip.pending .chip-stat{color:#000}
 .player-chip.sub-chip,.chip-row.bench .player-chip.sub-chip{flex-direction:row;gap:6px;background:var(--card2);border:1.5px solid var(--border);color:var(--soft);font-weight:800;font-size:13px;letter-spacing:.08em}
 .player-chip.sub-chip.active,.chip-row.bench .player-chip.sub-chip.active{background:var(--orange);border-color:var(--orange);color:#000}
 .sub-hint{text-align:center;font-size:12px;font-weight:700;color:var(--orange)}
@@ -107,10 +113,10 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 /* The court you tap on during a game takes all the height that is left */
 .live-view>.court-container{flex:1;overflow:visible}.live-view>.court-container svg{max-height:none}
 .stat-bar{padding:8px 12px;background:var(--card);border-top:1px solid var(--border);flex-shrink:0}
-.stat-bar .grid4,.stat-bar .grid3{gap:8px}
+.stat-bar .grid4,.stat-bar .grid3,.stat-bar .grid2{gap:8px}
 /* Defense: no court to show, so the stat buttons grow into the free space (bigger targets, still anchored low) */
 .stat-bar.fill{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px}
-.stat-bar.fill>.grid4,.stat-bar.fill>.grid3{flex:0 1 108px;min-height:48px;margin:0!important}
+.stat-bar.fill>.grid4,.stat-bar.fill>.grid3,.stat-bar.fill>.grid2{flex:0 1 108px;min-height:48px;margin:0!important}
 .stat-bar.fill .stat-btn{min-height:0;height:100%}
 .stat-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 4px;border-radius:8px;background:var(--card2);color:var(--text);font-family:'Archivo',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;border:1px solid var(--border);min-height:52px;position:relative}
 .stat-btn .count{font-family:'Bebas Neue',sans-serif;font-size:24px;font-weight:400;color:#6db3f2;line-height:1}
@@ -795,6 +801,19 @@ function HustleModal({roster,activePlayers,selectedPid,onSave,onClose}){
         h('button',{className:'btn btn-blue',style:{flex:1},disabled:!effPid||!tag,onClick:()=>{if(effPid&&tag)onSave({id:uid(),pid:effPid,tag,note,ts:Date.now()})}},'Save'))));
 }
 
+// Press-and-hold button for actions that must never fire from a stray tap (ending the game)
+function HoldButton({label,onHold,className,style,ms=900}){
+  const [holding,setHolding]=useState(false);
+  const t=useRef(null);
+  const stop=()=>{if(t.current){clearTimeout(t.current);t.current=null}setHolding(false)};
+  const start=e=>{e.preventDefault();if(t.current)return;setHolding(true);
+    t.current=setTimeout(()=>{t.current=null;setHolding(false);onHold()},ms)};
+  useEffect(()=>()=>{if(t.current)clearTimeout(t.current)},[]);
+  return h('button',{className:`${className} hold-btn ${holding?'holding':''}`,style,onPointerDown:start,onPointerUp:stop,onPointerLeave:stop,onPointerCancel:stop,onContextMenu:e=>e.preventDefault()},
+    h('span',{className:'hold-fill',style:{transitionDuration:holding?ms+'ms':'0ms'}}),
+    h('span',{className:'hold-label'},holding?'Keep holding…':label));
+}
+
 // Leave button + connection status are shown in the game bar during a live game (the app header is hidden to save height)
 const LiveCtx=React.createContext({});
 
@@ -847,9 +866,20 @@ function PlayerChips({game,roster,selPid,setSelPid,showStat,subMode,setSubMode,o
   // On-court five get the big top row; the bench sits in a smaller row underneath
   const court=hasTracking?all.filter(pid=>onCourt[pid]):all;
   const bench=hasTracking?all.filter(pid=>!onCourt[pid]):[];
+  // Subbing with five already on the floor is a swap: tap who comes in, then who comes out
+  const [pendingIn,setPendingIn]=useState(null);
+  useEffect(()=>{if(!subMode)setPendingIn(null)},[subMode]);
+  const tapSub=pid=>{const isOn=!!onCourt[pid];
+    if(pendingIn){
+      if(pid===pendingIn){setPendingIn(null);return}
+      if(isOn){onToggleCourt(pid);onToggleCourt(pendingIn);setPendingIn(null)}else setPendingIn(pid);
+      return}
+    if(hasTracking&&!isOn&&court.length>=5){setPendingIn(pid);return}
+    onToggleCourt(pid)};
+  const pendP=pendingIn&&roster.find(r=>r.id===pendingIn);
   const chip=pid=>{const p=roster.find(r=>r.id===pid);const ps=calcPlayerStats(game,pid);const isOn=!!onCourt[pid];
-    return h('div',{key:pid,role:'button',className:`player-chip ${selPid===pid&&!subMode?'selected':''}`,
-      onClick:()=>subMode&&onToggleCourt?onToggleCourt(pid):setSelPid(pid)},
+    return h('div',{key:pid,role:'button',className:`player-chip ${selPid===pid&&!subMode?'selected':''} ${subMode&&pendingIn===pid?'pending':''}`,
+      onClick:()=>subMode&&onToggleCourt?tapSub(pid):setSelPid(pid)},
       h('span',{className:'chip-name'},
         hasTracking&&h('span',{className:`court-dot ${isOn?'on':'off'}`}),
         h('span',{className:'chip-num'},`#${p.number}`),p.name.split(' ')[0]),
@@ -858,7 +888,7 @@ function PlayerChips({game,roster,selPid,setSelPid,showStat,subMode,setSubMode,o
   return h('div',{className:`player-chips ${subMode?'subbing':''}`},
     (court.length>0||!bench.length)&&h('div',{className:'chip-row court'},court.map(chip),!bench.length&&subBtn),
     bench.length>0&&h('div',{className:'chip-row bench'},bench.map(chip),subBtn),
-    subMode&&h('div',{className:'sub-hint'},'Tap a player to sub in or out, then tap DONE'));
+    subMode&&h('div',{className:'sub-hint'},pendP?`#${pendP.number} ${pendP.name.split(' ')[0]} is coming in. Tap the player coming out.`:'Tap a bench player to bring in, then who comes out. Tap DONE when finished.'));
 }
 
 // === OFFENSE VIEW ===
@@ -868,6 +898,8 @@ function OffenseView({game,gameId,roster,onEnd,games}){
   const [showSnap,setShowSnap]=useState(false);
   const [showChart,setShowChart]=useState(false);
   const [undoStack,setUndoStack]=useState([]);
+  // Team-level taps (opp rebounds, opp FTA, stops/kills) go on the same undo stack as player stats
+  const logTeam=prev=>setUndoStack(s=>[...s,{type:'team',prev}]);
   const [subMode,setSubMode]=useState(false);
   const teamStats=calcTeamStats(game);
   const pStats=selPid?calcPlayerStats(game,selPid):{};
@@ -882,10 +914,11 @@ function OffenseView({game,gameId,roster,onEnd,games}){
   const addStat=key=>{if(!selPid)return;
     setUndoStack(s=>[...s,bumpStat(game,gameId,selPid,key)])};
   const undo=()=>{if(!undoStack.length)return;const last=undoStack[undoStack.length-1];
-    if(last.type==='shot')db.ref(`games/${gameId}/shots/${last.id}`).remove();
+    if(last.type==='team')db.ref(`games/${gameId}`).update(last.prev);
+    else if(last.type==='shot')db.ref(`games/${gameId}/shots/${last.id}`).remove();
     else if(last.type==='stat')undoStat(gameId,last);
     setUndoStack(s=>s.slice(0,-1))};
-  const endGame=()=>{if(confirm('End this game?')){db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)}};
+  const endGame=()=>{db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)};
 
   return h('div',{className:'live-view'},
     h(GameBar,{game,gameId,teamPts:teamStats.pts,role:'offense',onSnapshot:()=>setShowSnap(true)}),
@@ -904,13 +937,13 @@ function OffenseView({game,gameId,roster,onEnd,games}){
       h('div',{className:'grid4'},
         h('button',{className:'stat-btn',onClick:()=>addStat('oreb')},
           h('span',{className:'count'},selPid?game.playerStats?.[selPid]?.oreb||0:0),h('span',null,'OFF REB')),
-        h('button',{className:'stat-btn',onClick:()=>db.ref(`games/${gameId}/oppFta`).set((game.oppFta||0)+1)},
+        h('button',{className:'stat-btn',onClick:()=>{logTeam({oppFta:game.oppFta||0});db.ref(`games/${gameId}/oppFta`).set((game.oppFta||0)+1)}},
           h('span',{className:'count'},game.oppFta||0),h('span',null,'OPP FTA')),
         h('button',{className:'stat-btn undo',onClick:undo},'↩ UNDO')),
       h('div',{style:{display:'flex',gap:8,marginTop:8}},
         h('button',{className:'btn btn-dark btn-bar',onClick:()=>setShowChart(true)},'📍 Shots'),
         h('button',{className:'btn btn-dark btn-bar',onClick:()=>setShowBox(true)},'📊 Box'),
-        h('button',{className:'btn btn-danger btn-bar',onClick:endGame},'🏁 End'))),
+        h(HoldButton,{className:'btn btn-danger btn-bar',onHold:endGame,label:'🏁 Hold to End'}))),
     showChart&&h('div',{className:'modal-overlay',onClick:()=>setShowChart(false)},
       h('div',{className:'modal',style:{maxWidth:500,maxHeight:'85vh',overflow:'auto',padding:16},onClick:e=>e.stopPropagation()},
         h('h3',{style:{marginBottom:8}},'Live Shot Chart'),
@@ -936,12 +969,12 @@ function SelStrip({player,pStats}){
 // Team stat: the stop count and kill streak live on the game record (not in this
 // component and not on a player), so they stay the same whichever player is selected,
 // across the OFFENSE/DEFENSE tabs, and on every iPad in the game.
-function KillsTracker({game,gameId}){
+function KillsTracker({game,gameId,onLog}){
   const [anim,setAnim]=useState(null);
   const kills=game.kills||0;
   const stops=game.killStops||0;
   const killStreak=game.killStreak||0;
-  const save=v=>db.ref(`games/${gameId}`).update(v);
+  const save=v=>{if(onLog)onLog({kills,killStops:stops,killStreak});db.ref(`games/${gameId}`).update(v)};
   const addStop=()=>{
     if(anim)return;
     const next=stops+1;
@@ -952,7 +985,7 @@ function KillsTracker({game,gameId}){
       setTimeout(()=>setAnim(null),dbl?2200:1500);
     }else{save({killStops:next})}
   };
-  const reset=()=>save({killStops:0,killStreak:0});
+  const reset=()=>{if(stops||killStreak)save({killStops:0,killStreak:0})};
   const shown=anim?3:stops;
   return h('div',{className:`kills-tracker ${anim==='kill'?'kill-bg-flash':anim==='double'?'dbl-bg-flash':''}`},
     h('div',{className:'kills-team-tag'},'TEAM'),
@@ -975,6 +1008,8 @@ function DefenseView({game,gameId,roster,onEnd,games}){
   const [showSnap,setShowSnap]=useState(false);
   const [showChart,setShowChart]=useState(false);
   const [undoStack,setUndoStack]=useState([]);
+  // Team-level taps (opp rebounds, opp FTA, stops/kills) go on the same undo stack as player stats
+  const logTeam=prev=>setUndoStack(s=>[...s,{type:'team',prev}]);
   const [subMode,setSubMode]=useState(false);
   const teamStats=calcTeamStats(game);
   const pStats=selPid?calcPlayerStats(game,selPid):{};
@@ -987,16 +1022,17 @@ function DefenseView({game,gameId,roster,onEnd,games}){
     db.ref(`games/${gameId}/hustlePlays/${hp.id}`).set(hp);
     setUndoStack(s=>[...s,{type:'hustle',id:hp.id}]);setShowHustle(false)};
   const undo=()=>{if(!undoStack.length)return;const last=undoStack[undoStack.length-1];
-    if(last.type==='stat')undoStat(gameId,last);
+    if(last.type==='team')db.ref(`games/${gameId}`).update(last.prev);
+    else if(last.type==='stat')undoStat(gameId,last);
     else if(last.type==='hustle')db.ref(`games/${gameId}/hustlePlays/${last.id}`).remove();
     setUndoStack(s=>s.slice(0,-1))};
-  const endGame=()=>{if(confirm('End this game?')){db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)}};
+  const endGame=()=>{db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)};
 
   return h('div',{className:'live-view'},
     h(GameBar,{game,gameId,teamPts:teamStats.pts,role:'defense',onSnapshot:()=>setShowSnap(true)}),
     h(PlayerChips,{game,roster,selPid,setSelPid,showStat:ps=>`${ps.reb}r ${ps.stl}s`,subMode,setSubMode,onToggleCourt:toggleCourt}),
     h(SelStrip,{player:selPlayer,pStats}),
-    h(KillsTracker,{game,gameId}),
+    h(KillsTracker,{game,gameId,onLog:logTeam}),
     h('div',{className:'stat-bar fill'},
       h('div',{className:'grid4',style:{marginBottom:6}},
         ['dreb','stl','blk','foul'].map(key=>{
@@ -1007,11 +1043,11 @@ function DefenseView({game,gameId,roster,onEnd,games}){
       h('div',{className:'grid4'},
         h('button',{className:'stat-btn hustle',onClick:()=>setShowHustle(true)},'⚡ HUSTLE PLAY'),
         h('button',{className:'stat-btn undo',onClick:undo},'↩ UNDO')),
-      h(OrebButtons,{game,gameId}),
+      h(OrebButtons,{game,gameId,onLog:logTeam}),
       h('div',{style:{display:'flex',gap:8,marginTop:8}},
         h('button',{className:'btn btn-dark btn-bar',onClick:()=>setShowChart(true)},'📍 Shots'),
         h('button',{className:'btn btn-dark btn-bar',onClick:()=>setShowBox(true)},'📊 Box'),
-        h('button',{className:'btn btn-danger btn-bar',onClick:endGame},'🏁 End'))),
+        h(HoldButton,{className:'btn btn-danger btn-bar',onHold:endGame,label:'🏁 Hold to End'}))),
     showHustle&&h(HustleModal,{roster,activePlayers:game.activePlayers,selectedPid:selPid,onClose:()=>setShowHustle(false),onSave:addHustle}),
     showChart&&h('div',{className:'modal-overlay',onClick:()=>setShowChart(false)},
       h('div',{className:'modal',style:{maxWidth:500,maxHeight:'85vh',overflow:'auto',padding:16},onClick:e=>e.stopPropagation()},
@@ -1039,7 +1075,7 @@ function CoachView({game,gameId,roster,onEnd,games}){
   const onCourt=game.onCourt||{};
   const onOff=calcOnOff(game,roster);
   const toggleCourt=pid=>{const isOn=!!onCourt[pid];recordSub(gameId,game,pid,isOn?'out':'in')};
-  const endGame=()=>{if(confirm('End this game?')){db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)}};
+  const endGame=()=>{db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)};
 
   return h('div',{className:'live-view'},
     h(GameBar,{game,gameId,teamPts:fullStats.pts,role:'coach',onSnapshot:()=>setShowSnap(true)}),
@@ -1109,7 +1145,7 @@ function CoachView({game,gameId,roster,onEnd,games}){
       // --- Goals ---
       h(GameGoals,{game,gameId,editable:true})),
     h('div',{style:{padding:'8px 12px',background:'var(--card)',borderTop:'1px solid var(--border)',flexShrink:0}},
-      h('button',{className:'btn btn-danger btn-bar',style:{width:'100%'},onClick:endGame},'🏁 End Game')),
+      h(HoldButton,{className:'btn btn-danger btn-bar',style:{width:'100%'},onHold:endGame,label:'🏁 Hold to End Game'})),
     showSnap&&h(SnapshotModal,{game,gameId,games,roster,onClose:()=>setShowSnap(false)}));
 }
 
@@ -1122,6 +1158,8 @@ function BothView({game,gameId,roster,onEnd,games}){
   const [showHustle,setShowHustle]=useState(false);
   const [showChart,setShowChart]=useState(false);
   const [undoStack,setUndoStack]=useState([]);
+  // Team-level taps (opp rebounds, opp FTA, stops/kills) go on the same undo stack as player stats
+  const logTeam=prev=>setUndoStack(s=>[...s,{type:'team',prev}]);
   const [subMode,setSubMode]=useState(false);
   const teamStats=calcTeamStats(game);
   const pStats=selPid?calcPlayerStats(game,selPid):{};
@@ -1139,11 +1177,12 @@ function BothView({game,gameId,roster,onEnd,games}){
     db.ref(`games/${gameId}/hustlePlays/${hp.id}`).set(hp);
     setUndoStack(s=>[...s,{type:'hustle',id:hp.id}]);setShowHustle(false)};
   const undo=()=>{if(!undoStack.length)return;const last=undoStack[undoStack.length-1];
-    if(last.type==='stat')undoStat(gameId,last);
+    if(last.type==='team')db.ref(`games/${gameId}`).update(last.prev);
+    else if(last.type==='stat')undoStat(gameId,last);
     else if(last.type==='shot')db.ref(`games/${gameId}/shots/${last.id}`).remove();
     else if(last.type==='hustle')db.ref(`games/${gameId}/hustlePlays/${last.id}`).remove();
     setUndoStack(s=>s.slice(0,-1))};
-  const endGame=()=>{if(confirm('End this game?')){db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)}};
+  const endGame=()=>{db.ref(`games/${gameId}/status`).set('completed');onEnd(gameId)};
 
   return h('div',{className:'live-view'},
     h(GameBar,{game,gameId,teamPts:teamStats.pts,role:'both',onSnapshot:()=>setShowSnap(true)}),
@@ -1168,12 +1207,12 @@ function BothView({game,gameId,roster,onEnd,games}){
         h('div',{className:'grid4'},
           h('button',{className:'stat-btn',onClick:()=>addStat('oreb')},
             h('span',{className:'count'},selPid?game.playerStats?.[selPid]?.oreb||0:0),h('span',null,'OFF REB')),
-          h('button',{className:'stat-btn',onClick:()=>db.ref(`games/${gameId}/oppFta`).set((game.oppFta||0)+1)},
+          h('button',{className:'stat-btn',onClick:()=>{logTeam({oppFta:game.oppFta||0});db.ref(`games/${gameId}/oppFta`).set((game.oppFta||0)+1)}},
             h('span',{className:'count'},game.oppFta||0),h('span',null,'OPP FTA')),
           h('button',{className:'stat-btn undo',onClick:undo},'↩ UNDO'))))
     :h(React.Fragment,null,
       h(SelStrip,{player:selPlayer,pStats}),
-      h(KillsTracker,{game,gameId}),
+      h(KillsTracker,{game,gameId,onLog:logTeam}),
       h('div',{className:'stat-bar fill'},
         h('div',{className:'grid4',style:{marginBottom:6}},
           ['dreb','stl','blk','foul'].map(key=>{
@@ -1184,12 +1223,12 @@ function BothView({game,gameId,roster,onEnd,games}){
         h('div',{className:'grid4'},
           h('button',{className:'stat-btn hustle',onClick:()=>setShowHustle(true)},'⚡ HUSTLE PLAY'),
           h('button',{className:'stat-btn undo',onClick:undo},'↩ UNDO')),
-        h(OrebButtons,{game,gameId}))),
+        h(OrebButtons,{game,gameId,onLog:logTeam}))),
     // Bottom bar
     h('div',{className:'bottom-bar'},
       h('button',{className:'btn btn-dark btn-bar',onClick:()=>setShowChart(true)},'📍 Shots'),
       h('button',{className:'btn btn-dark btn-bar',onClick:()=>setShowBox(true)},'📊 Box'),
-      h('button',{className:'btn btn-danger btn-bar',onClick:endGame},'🏁 End')),
+      h(HoldButton,{className:'btn btn-danger btn-bar',onHold:endGame,label:'🏁 Hold to End'})),
     // Modals
     showChart&&h('div',{className:'modal-overlay',onClick:()=>setShowChart(false)},
       h('div',{className:'modal',style:{maxWidth:500,maxHeight:'85vh',overflow:'auto',padding:16},onClick:e=>e.stopPropagation()},
@@ -1263,17 +1302,15 @@ function GameGoals({game,gameId,editable}){
       h('span',{className:'goal-target'},g.dir==='lte'?`≤${g.target}`:`≥${g.target}`))));
 }
 
-// === Opponent rebound + kills counters on the Defense buttons ===
+// === Opponent rebound counters on the Defense buttons (kills come only from the STOP tracker) ===
 // (our own rebounds are recorded per player: OFF REB on offense, DEF REB on defense)
-function OrebButtons({game,gameId}){
-  const setField=(f,v)=>db.ref(`games/${gameId}/${f}`).set(v);
-  return h('div',{className:'grid3',style:{marginTop:6,gap:6}},
-    h('button',{className:'stat-btn',onClick:()=>setField('oppOreb',(game.oppOreb||0)+1)},
+function OrebButtons({game,gameId,onLog}){
+  const bump=f=>{const prev=game[f]||0;if(onLog)onLog({[f]:prev});db.ref(`games/${gameId}/${f}`).set(prev+1)};
+  return h('div',{className:'grid2',style:{marginTop:6,gap:8}},
+    h('button',{className:'stat-btn',onClick:()=>bump('oppOreb')},
       h('span',{className:'count'},game.oppOreb||0),h('span',null,'OPP OREB')),
-    h('button',{className:'stat-btn',onClick:()=>setField('oppDreb',(game.oppDreb||0)+1)},
-      h('span',{className:'count'},game.oppDreb||0),h('span',null,'OPP DREB')),
-    h('button',{className:'stat-btn',onClick:()=>setField('kills',(game.kills||0)+1)},
-      h('span',{className:'count'},game.kills||0),h('span',null,'KILLS')));
+    h('button',{className:'stat-btn',onClick:()=>bump('oppDreb')},
+      h('span',{className:'count'},game.oppDreb||0),h('span',null,'OPP DREB')));
 }
 
 // === SNAPSHOT MODAL ===
