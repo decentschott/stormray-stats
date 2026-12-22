@@ -323,6 +323,9 @@ function analyze(gameId,games,roster){
   A.charted=ch;A.hasAdj=!!game.fgAdj||!!game.statsEditedAt;
   A.zones=calcZoneStats(A.shots);
   const bucket=s=>s.is3?'three':getZone(s.x,s.y)==='restricted'?'rim':'mid';
+  A.plays=[['trans','Transition'],['set','Set Piece'],['blob','BLOB'],['slob','SLOB'],['none','Not tagged']].map(([k,l])=>({k,l,m:0,a:0,pts:0}));
+  A.shots.forEach(s=>{const r=A.plays.find(x=>x.k===s.play)||A.plays[4];r.a++;if(s.made){r.m++;r.pts+=s.is3?3:2}});
+  A.playsTagged=A.shots.length-A.plays[4].a;
   A.diet={rim:{l:'At the rim',m:0,a:0,pts:0},mid:{l:'Mid-range / paint',m:0,a:0,pts:0},three:{l:'Threes',m:0,a:0,pts:0}};
   A.shots.forEach(s=>{const d=A.diet[bucket(s)];d.a++;if(s.made){d.m++;d.pts+=s.is3?3:2}});
   // Quarters
@@ -499,6 +502,14 @@ function render(A){
       <tr class="tot"><td>All charted shots</td><td>${A.charted.m}/${ca}</td><td>${pctS(A.charted.m,ca)}</td><td>100%</td><td>${(diet.reduce((a,x)=>a+x.pts,0)/ca).toFixed(2)}</td></tr></tbody></table>
       <div class="note">Points per shot is the quickest read on shot quality: 1.00 equals shooting 50% on twos.</div>`:'<div class="ins-none">No shots charted.</div>'}</div>
   </section>`;
+
+  // Scoring by play type (only once shots have been tagged)
+  if(A.playsTagged){
+    html+=`<section><div class="panel"><h2>Scoring by play type <small>how the shots were created</small></h2><table><thead><tr><th>Play</th><th>FG</th><th>FG%</th><th>Pts</th><th>Share</th><th>Pts / shot</th></tr></thead><tbody>
+      ${A.plays.filter(x=>x.k!=='none'||x.a).map(x=>`<tr><td>${x.l}</td><td>${x.m}/${x.a}</td><td>${pctS(x.m,x.a)}</td><td>${x.pts}</td><td>${Math.round(x.a/ca*100)}%</td><td class="pts">${x.a?(x.pts/x.a).toFixed(2):'–'}</td></tr>`).join('')}
+      <tr class="tot"><td>All charted shots</td><td>${A.charted.m}/${ca}</td><td>${pctS(A.charted.m,ca)}</td><td>${A.plays.reduce((a,x)=>a+x.pts,0)}</td><td>100%</td><td>${(A.plays.reduce((a,x)=>a+x.pts,0)/ca).toFixed(2)}</td></tr></tbody></table>
+      ${A.plays[4].a?'<div class="note">Not tagged: the play type was skipped when the shot was recorded.</div>':''}</div></section>`;
+  }
 
   // Shot charts
   if(ca){

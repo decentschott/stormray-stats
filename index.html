@@ -80,6 +80,9 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .shot-popup button{padding:14px 24px;border-radius:10px;font-size:15px;font-weight:700;min-width:80px}
 .shot-popup .made{background:var(--green);color:#fff}
 .shot-popup .missed{background:var(--red);color:#fff}
+.shot-popup.play{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:8px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+.shot-popup.play .play-hd{grid-column:1/-1;text-align:center;font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--text2)}
+.shot-popup.play button{background:var(--blue);color:#fff;white-space:nowrap}
 .box-table{width:100%;border-collapse:collapse;font-size:12px}
 .box-table th{padding:8px 6px;text-align:center;font-family:'Archivo',sans-serif;font-weight:700;color:var(--text2);border-bottom:2px solid var(--blue);font-size:10px;text-transform:uppercase;letter-spacing:0.14em;position:sticky;top:0;background:var(--card)}
 .box-table th:first-child{text-align:left}
@@ -148,7 +151,8 @@ h2{font-family:'Anton',sans-serif;font-size:22px;font-weight:400;letter-spacing:
 .double-kill-text{font-family:'Anton',sans-serif;font-size:52px;color:#FFD700;text-shadow:0 0 40px #FF6B00,0 0 80px #FF4500,0 0 120px #FF0000,0 4px 12px rgba(0,0,0,.5);animation:doubleKillFlash 2.2s ease-out forwards}
 .kill-bg-flash{animation:killBg .8s ease-out}
 .dbl-bg-flash{animation:dblBg 1s ease-out}
-.kills-tracker{padding:8px 12px;display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap}
+.kills-tracker{padding:8px 12px;display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.kills-team-tag{font-size:10px;font-weight:800;letter-spacing:.14em;color:#fff;background:var(--blue);border-radius:4px;padding:3px 7px}
 .kill-box{width:34px;height:34px;border-radius:6px;border:2px solid var(--blue);background:transparent;transition:background .15s,box-shadow .15s}
 .kill-box.filled{background:var(--blue);box-shadow:0 0 10px rgba(0,79,158,.5);animation:killBoxPop .25s ease-out}
 .period-toggle{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 10px}
@@ -262,6 +266,37 @@ const PERIODS=[{k:'all',l:'ALL',qs:null},{k:'h1',l:'1ST HALF',qs:[1,2]},{k:'h2',
   {k:'q1',l:'Q1',qs:[1]},{k:'q2',l:'Q2',qs:[2]},{k:'q3',l:'Q3',qs:[3]},{k:'q4',l:'Q4',qs:[4]},{k:'ot',l:'OT',qs:[5]}];
 const periodQs=k=>(PERIODS.find(p=>p.k===k)||PERIODS[0]).qs;
 const inQs=(q,qs)=>!qs||qs.includes(q||1);
+// Play type for each field goal attempt (picked right after Made/Miss)
+const PLAY_TYPES=[['trans','Transition'],['set','Set Piece'],['blob','BLOB'],['slob','SLOB']];
+const playLabel=k=>(PLAY_TYPES.find(p=>p[0]===k)||[])[1]||'';
+function calcPlayTypes(game,qs){
+  const rows={};PLAY_TYPES.forEach(([k,l])=>rows[k]={k,l,m:0,a:0,pts:0});
+  const none={k:'none',l:'Not tagged',m:0,a:0,pts:0};
+  objToArr(game.shots).filter(s=>inQs(s.quarter,qs)).forEach(s=>{const r=rows[s.play]||none;
+    r.a++;if(s.made){r.m++;r.pts+=s.is3?3:2}});
+  const list=PLAY_TYPES.map(([k])=>rows[k]);
+  const tagged=list.reduce((a,r)=>a+r.a,0);
+  return {rows:none.a?[...list,none]:list,tagged,total:tagged+none.a};
+}
+// Shown only once at least one shot has a play type (older games have none)
+function PlayTypeTable({game,qs}){
+  const pt=calcPlayTypes(game,qs);
+  if(!pt.tagged)return null;
+  const pts=pt.rows.reduce((a,r)=>a+r.pts,0);
+  return h('table',{className:'onoff-table'},
+    h('thead',null,h('tr',null,h('th',null,'Play'),h('th',null,'FG'),h('th',null,'FG%'),h('th',null,'Pts'),h('th',null,'Pts/Shot'),h('th',null,'% of Shots'))),
+    h('tbody',null,pt.rows.map(r=>h('tr',{key:r.k,style:r.k==='none'?{color:'var(--text2)'}:null},
+      h('td',{style:{fontWeight:700}},r.l),
+      h('td',null,`${r.m}/${r.a}`),
+      h('td',null,r.a?Math.round(r.m/r.a*100)+'%':'–'),
+      h('td',{style:{fontWeight:700,color:r.k==='none'?'var(--text2)':'var(--blue)'}},r.pts),
+      h('td',null,r.a?(r.pts/r.a).toFixed(2):'–'),
+      h('td',null,pt.total?Math.round(r.a/pt.total*100)+'%':'–'))),
+      h('tr',{key:'tot',style:{fontWeight:700}},h('td',null,'All charted shots'),
+        h('td',null,`${pt.rows.reduce((a,r)=>a+r.m,0)}/${pt.total}`),
+        h('td',null,pt.total?Math.round(pt.rows.reduce((a,r)=>a+r.m,0)/pt.total*100)+'%':'–'),
+        h('td',null,pts),h('td',null,pt.total?(pts/pt.total).toFixed(2):'–'),h('td',null,'100%'))));
+}
 function bumpStat(game,gameId,pid,key){
   const prev=game.playerStats?.[pid]?.[key]||0,q='q'+(game.quarter||1);
   const prevQ=game.playerStatsQ?.[q]?.[pid]?.[key]||0;
@@ -474,7 +509,7 @@ function drawCourtElements(){
   els.push(h('circle',{key:'rim',cx:BX,cy:BY,r:RIM_R,fill:'none',stroke:'#ff8800',strokeWidth:2}));
   return els;
 }
-function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
+function HalfCourt({shots=[],onTap,onTag,selectedPid,readOnly}){
   const svgRef=useRef(null);
   const [popup,setPopup]=useState(null);
   const cropped=!readOnly;
@@ -490,8 +525,11 @@ function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
     setPopup({x:sp.x,y:sp.y});
   },[selectedPid,readOnly,cropped]);
   const handleResult=made=>{if(!popup)return;
-    onTap({x:popup.x,y:popup.y,made,is3:is3pt(popup.x,popup.y),pid:selectedPid,id:uid(),ts:Date.now()});
-    setPopup(null)};
+    const shot={x:popup.x,y:popup.y,made,is3:is3pt(popup.x,popup.y),pid:selectedPid,id:uid(),ts:Date.now()};
+    onTap(shot);
+    // The shot is saved now; step 2 asks for the play type and adds it to that shot
+    setPopup(onTag&&shot.id?{x:popup.x,y:popup.y,tagId:shot.id}:null)};
+  const handlePlay=k=>{if(popup&&popup.tagId)onTag(popup.tagId,k);setPopup(null)};
   return h('div',{style:{position:'relative',width:'100%',height:'100%'}},
     h('svg',{ref:svgRef,viewBox:vb,style:{width:'100%',height:'100%',touchAction:'none'},onPointerDown:handlePointerDown},
       ...drawCourtElements(),
@@ -501,6 +539,10 @@ function HalfCourt({shots=[],onTap,selectedPid,readOnly}){
       const pctX=Math.max(18,Math.min(82,(popup.x/W)*100));
       const pctY=((popup.y+TPAD)/(viewH+TPAD))*100;
       const flipDown=popup.y<100;
+      if(popup.tagId)return h('div',{className:'shot-popup play',style:{position:'absolute',left:pctX+'%',top:pctY+'%',
+        transform:flipDown?'translate(-50%,10%)':'translate(-50%,-110%)'}},
+        h('div',{className:'play-hd'},'PLAY TYPE'),
+        PLAY_TYPES.map(([k,l])=>h('button',{key:k,onClick:()=>handlePlay(k)},l)));
       return h('div',{className:'shot-popup',style:{position:'absolute',left:pctX+'%',top:pctY+'%',
         transform:flipDown?'translate(-50%,20%)':'translate(-50%,-120%)'}},
         h('button',{className:'made',onClick:()=>handleResult(true)},'Made ✓'),
@@ -755,6 +797,7 @@ function OffenseView({game,gameId,roster,onEnd,games}){
   const playerShots=objToArr(game.shots).filter(s=>s.pid===selPid);
   const toggleCourt=pid=>{const isOn=!!(game.onCourt||{})[pid];recordSub(gameId,game,pid,isOn?'out':'in')};
 
+  const tagShot=(id,play)=>{if(game.shots&&game.shots[id])db.ref(`games/${gameId}/shots/${id}/play`).set(play)};
   const addShot=shot=>{shot.quarter=game.quarter;
     db.ref(`games/${gameId}/shots/${shot.id}`).set(shot);
     setUndoStack(s=>[...s,{type:'shot',id:shot.id}])};
@@ -772,7 +815,7 @@ function OffenseView({game,gameId,roster,onEnd,games}){
     h('div',{className:`sub-bar ${subMode?'active':''}`},
       h('button',{className:`sub-btn ${subMode?'active':''}`,onClick:()=>setSubMode(s=>!s)},subMode?'🔄 DONE':'🔄 SUB'),
       subMode&&h('span',null,'Tap player to sub in/out')),
-    h('div',{className:'court-container'},h(HalfCourt,{shots:playerShots,onTap:addShot,selectedPid:selPid})),
+    h('div',{className:'court-container'},h(HalfCourt,{shots:playerShots,onTap:addShot,onTag:tagShot,selectedPid:selPid})),
     selPlayer&&h('div',{style:{textAlign:'center',padding:'4px 0',fontSize:12,color:'var(--text2)'}},
       `#${selPlayer.number} ${selPlayer.name}`,
       h('span',{style:{color:'var(--blue)',fontWeight:700,marginLeft:8}},`${pStats.pts}pts ${pStats.ast}ast ${pStats.to}to`)),
@@ -806,33 +849,34 @@ function OffenseView({game,gameId,roster,onEnd,games}){
 }
 
 // === KILLS TRACKER ===
+// Team stat: the stop count and kill streak live on the game record (not in this
+// component and not on a player), so they stay the same whichever player is selected,
+// across the OFFENSE/DEFENSE tabs, and on every iPad in the game.
 function KillsTracker({game,gameId}){
-  const [stops,setStops]=useState(0);
-  const [killStreak,setKillStreak]=useState(0);
   const [anim,setAnim]=useState(null);
   const kills=game.kills||0;
+  const stops=game.killStops||0;
+  const killStreak=game.killStreak||0;
+  const save=v=>db.ref(`games/${gameId}`).update(v);
   const addStop=()=>{
+    if(anim)return;
     const next=stops+1;
     if(next>=3){
-      const newStreak=killStreak+1;
-      setKillStreak(newStreak);
-      db.ref(`games/${gameId}/kills`).set(kills+1);
-      if(newStreak>=2){
-        setAnim('double');setKillStreak(0);
-        setTimeout(()=>{setAnim(null);setStops(0)},2200);
-      }else{
-        setAnim('kill');
-        setTimeout(()=>{setAnim(null);setStops(0)},1500);
-      }
-    }else{setStops(next)}
+      const dbl=killStreak+1>=2;
+      save({kills:kills+1,killStops:0,killStreak:dbl?0:killStreak+1});
+      setAnim(dbl?'double':'kill');
+      setTimeout(()=>setAnim(null),dbl?2200:1500);
+    }else{save({killStops:next})}
   };
-  const reset=()=>{setStops(0);setKillStreak(0)};
+  const reset=()=>save({killStops:0,killStreak:0});
+  const shown=anim?3:stops;
   return h('div',{className:`kills-tracker ${anim==='kill'?'kill-bg-flash':anim==='double'?'dbl-bg-flash':''}`},
+    h('div',{className:'kills-team-tag'},'TEAM'),
     h('div',{style:{textAlign:'center',minWidth:46}},
       h('div',{style:{fontSize:26,fontWeight:800,fontFamily:"'Bebas Neue'",color:'var(--blue)',lineHeight:1}},kills),
       h('div',{style:{fontSize:9,fontWeight:700,letterSpacing:'.12em',color:'var(--text2)'}},kills===1?'KILL':'KILLS')),
     h('div',{style:{display:'flex',gap:6}},
-      [0,1,2].map(i=>h('div',{key:i,className:`kill-box ${i<stops?'filled':''}`}))),
+      [0,1,2].map(i=>h('div',{key:i,className:`kill-box ${i<shown?'filled':''}`}))),
     h('button',{style:{padding:'8px 18px',borderRadius:6,border:'none',background:'var(--blue)',color:'#fff',
       fontFamily:"'Archivo'",fontWeight:700,fontSize:13,letterSpacing:'.08em',cursor:'pointer'},onClick:addStop},
       '\u{1F6D1} STOP'),
@@ -1020,6 +1064,7 @@ function BothView({game,gameId,roster,onEnd,games}){
 
   const addStat=key=>{if(!selPid)return;
     setUndoStack(s=>[...s,bumpStat(game,gameId,selPid,key)])};
+  const tagShot=(id,play)=>{if(game.shots&&game.shots[id])db.ref(`games/${gameId}/shots/${id}/play`).set(play)};
   const addShot=shot=>{if(!selPid)return;shot.pid=selPid;shot.quarter=game.quarter;
     const ref=db.ref(`games/${gameId}/shots`).push();shot.id=ref.key;ref.set(shot);
     setUndoStack(s=>[...s,{type:'shot',id:ref.key}])};
@@ -1047,7 +1092,7 @@ function BothView({game,gameId,roster,onEnd,games}){
         background:tab==='def'?'var(--blue)':'var(--card)',color:tab==='def'?'#fff':'var(--text2)'},onClick:()=>setTab('def')},'DEFENSE')),
     // Content area
     tab==='off'?h(React.Fragment,null,
-      h('div',{className:'court-container'},h(HalfCourt,{shots:playerShots,onTap:addShot,selectedPid:selPid})),
+      h('div',{className:'court-container'},h(HalfCourt,{shots:playerShots,onTap:addShot,onTag:tagShot,selectedPid:selPid})),
       selPlayer&&h('div',{style:{textAlign:'center',padding:'4px 0',fontSize:12,color:'var(--text2)'}},
         `#${selPlayer.number} ${selPlayer.name}`,
         h('span',{style:{color:'var(--blue)',fontWeight:700,marginLeft:8}},`${pStats.pts}pts ${pStats.ast}ast ${pStats.to}to`)),
@@ -1225,7 +1270,10 @@ function SnapshotModal({game,gameId,games,roster,onClose}){
       statRow('Assists',team.ast,lastTeam?.ast,seasonAvg?.ast,'higher'),
       statRow('Steals',team.stl,lastTeam?.stl,seasonAvg?.stl,'higher'),
       statRow('Turnovers',team.to,lastTeam?.to,seasonAvg?.to,'lower'),
-      statRow('FT Att',team.fta,lastTeam?.fta,seasonAvg?.fta,'higher')));
+      statRow('FT Att',team.fta,lastTeam?.fta,seasonAvg?.fta,'higher'),
+      calcPlayTypes(game).tagged>0&&h('div',{style:{marginTop:16}},
+        h('div',{style:{fontSize:11,fontFamily:'JetBrains Mono',color:'var(--blue)',letterSpacing:'0.14em',marginBottom:6}},'SCORING BY PLAY TYPE'),
+        h(PlayTypeTable,{game}))));
 }
 
 // === SETTINGS SCREEN ===
@@ -2016,9 +2064,9 @@ function PostGameReport({gameId,games,roster,onSnapshot,onFullReport}){
       boxData.push([p?.name||'?',p?.number||'',s.pts,s.fgm,s.fga,s.fgp+'%',s.tpm,s.tpa,s.tpp+'%',s.ftm,s.fta,s.oreb,s.dreb,s.reb,s.ast,s.stl,s.blk,s.to,s.foul])});
     boxData.push(['TEAM','',team.pts,team.fgm,team.fga,team.fgp+'%',team.tpm,team.tpa,team.tpp+'%',team.ftm,team.fta,team.oreb,team.dreb,team.reb,team.ast,team.stl,team.blk,team.to,team.foul]);
     const ws1=XLSX.utils.aoa_to_sheet(boxData);ws1['!cols']=[{wch:18},{wch:4},...Array(17).fill({wch:6})];XLSX.utils.book_append_sheet(wb,ws1,'Box Score');
-    const shotData=[['Player','#','X','Y','2pt/3pt','Made/Missed','Quarter']];
+    const shotData=[['Player','#','X','Y','2pt/3pt','Made/Missed','Quarter','Play Type']];
     objToArr(game.shots).forEach(s=>{const p=roster.find(r=>r.id===s.pid);
-      shotData.push([p?.name||'?',p?.number||'',Math.round(s.x),Math.round(s.y),s.is3?'3PT':'2PT',s.made?'Made':'Missed',s.quarter<=4?`Q${s.quarter}`:'OT'])});
+      shotData.push([p?.name||'?',p?.number||'',Math.round(s.x),Math.round(s.y),s.is3?'3PT':'2PT',s.made?'Made':'Missed',s.quarter<=4?`Q${s.quarter}`:'OT',playLabel(s.play)])});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(shotData),'Shot Chart');
     const hustleData=[['Player','#','Type','Note','Quarter']];
     hustles.forEach(hp=>{const p=roster.find(r=>r.id===hp.pid);hustleData.push([hp.pid===TEAM_PID?'TEAM':p?.name||'?',p?.number||'',hp.tag,hp.note||'',hp.quarter<=4?`Q${hp.quarter}`:'OT'])});
@@ -2062,6 +2110,10 @@ function PostGameReport({gameId,games,roster,onSnapshot,onFullReport}){
         game.hudlZones&&h('div',{style:{marginTop:16,padding:12,background:'rgba(0,79,158,0.08)',borderRadius:8}},
           h('div',{style:{fontSize:11,fontWeight:700,color:'var(--blue)',letterSpacing:'0.1em',textTransform:'uppercase',marginBottom:8}},'Hudl Zone Data'),
           h(ShotChartZones,{zoneData:game.hudlZones,label:'Shorewood (Hudl)'}))),
+      // Scoring by play type
+      calcPlayTypes(game).tagged>0&&h('div',{className:'report-section'},
+        h('h3',null,'🏀 Scoring by Play Type'),
+        h('div',{style:{overflowX:'auto'}},h(PlayTypeTable,{game}))),
       // Opponent Shot Chart
       game.opponentZones&&h('div',{className:'report-section'},
         h('h3',null,'🎯 Opponent Shot Chart'),
@@ -2404,6 +2456,10 @@ function FullGameReport({gameId,games,roster,onSnapshot}){
         game.hudlZones&&h('div',{style:{marginTop:16,padding:12,background:'rgba(0,79,158,0.08)',borderRadius:8}},
           h('div',{style:{fontSize:11,fontWeight:700,color:'var(--blue)',letterSpacing:'0.1em',textTransform:'uppercase',marginBottom:8}},'Hudl Zone Data'),
           h(ShotChartZones,{zoneData:game.hudlZones,label:'Shorewood (Hudl)'}))),
+      // Scoring by play type (follows the quarter / half filter)
+      calcPlayTypes(game,qs).tagged>0&&h('div',{className:'report-section'},
+        h('h3',null,'🏀 Scoring by Play Type'),
+        h('div',{style:{overflowX:'auto'}},h(PlayTypeTable,{game,qs}))),
       // Opponent Shot Chart
       game.opponentZones&&h('div',{className:'report-section'},
         h('h3',null,'🎯 Opponent Shot Chart'),
